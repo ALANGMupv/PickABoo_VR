@@ -1,0 +1,66 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace PickABoo.Captura
+{
+    /// <summary>
+    /// Solo para la escena de pruebas: saca fantasmas delante del jugador para practicar la captura.
+    /// Teclado del PC: R = fantasma nuevo, 1-5 = elegir tipo (súbdito, Boobert, Booboo, Boozy, Boogie).
+    /// Después de capturar uno (o de que se escape) sale otro solo.
+    /// </summary>
+    public class PruebasBoocatcher : MonoBehaviour
+    {
+        public GameObject prefabFantasma;
+        public PerfilFantasma[] perfiles;
+        [Tooltip("Distancia al jugador a la que aparece (m)")]
+        public Vector2 distancia = new Vector2(1.8f, 2.8f);
+        [Tooltip("Mitad del tamaño de la sala: no sale fuera de ella")]
+        public float limiteSala = 3.3f;
+        public float esperaEntreFantasmas = 2f;
+
+        int m_Perfil;
+        FantasmaCapturable m_Actual;
+        float m_Espera = 1f;
+
+        void Update()
+        {
+            var kb = Keyboard.current;
+            if (kb != null)
+            {
+                if (kb.rKey.wasPressedThisFrame) Sacar();
+                Key[] teclas = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5 };
+                for (int i = 0; i < teclas.Length && i < perfiles.Length; i++)
+                    if (kb[teclas[i]].wasPressedThisFrame) { m_Perfil = i; Sacar(); }
+            }
+
+            if (m_Actual == null && m_Espera >= 0f)
+            {
+                m_Espera -= Time.deltaTime;
+                if (m_Espera < 0f) Sacar();
+            }
+        }
+
+        void Sacar()
+        {
+            if (m_Actual != null) Destroy(m_Actual.gameObject);
+            var cam = Camera.main ? Camera.main.transform : transform;
+            Vector3 frente = cam.forward; frente.y = 0f;
+            if (frente.sqrMagnitude < 0.01f) frente = Vector3.forward;
+            frente.Normalize();
+            Vector3 lado = Vector3.Cross(Vector3.up, frente);
+            Vector3 pos = cam.position + frente * Random.Range(distancia.x, distancia.y) + lado * Random.Range(-0.8f, 0.8f);
+            pos.x = Mathf.Clamp(pos.x, -limiteSala, limiteSala);
+            pos.z = Mathf.Clamp(pos.z, -limiteSala, limiteSala);
+            pos.y = Mathf.Max(0.6f, cam.position.y + Random.Range(-0.35f, 0.15f));
+
+            var go = Instantiate(prefabFantasma, pos, Quaternion.identity);
+            m_Actual = go.GetComponent<FantasmaCapturable>();
+            if (perfiles.Length > 0) m_Actual.perfil = perfiles[Mathf.Clamp(m_Perfil, 0, perfiles.Length - 1)];
+            go.name = "Fantasma_" + (m_Actual.perfil ? m_Actual.perfil.nombre : "prueba");
+            m_Actual.AlCapturar += _ => m_Espera = esperaEntreFantasmas;
+            m_Actual.AlEscapar += _ => m_Espera = esperaEntreFantasmas;
+            m_Espera = -1f;
+            Debug.Log($"[Pruebas] Sale {go.name}");
+        }
+    }
+}
