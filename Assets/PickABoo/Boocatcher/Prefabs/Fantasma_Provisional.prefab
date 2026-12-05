@@ -50,10 +50,10 @@ MonoBehaviour:
   orientacion: {fileID: 8910743817122823226}
   alturaModelo: 0.7
   giroModelo: 90
-  materialCuerpo: {fileID: 0}
-  materialAura: {fileID: 0}
-  auraBase: 0.5
-  umbralCara: 0.12
+  materialGlow: {fileID: 2100000, guid: 0b930236e4671ed47a2609965b920929, type: 2}
+  potenciaGlow: 1.2
+  glowReposo: 0.35
+  potenciaReposo: 2.5
 --- !u!1 &5699615539527861913
 GameObject:
   m_ObjectHideFlags: 0
