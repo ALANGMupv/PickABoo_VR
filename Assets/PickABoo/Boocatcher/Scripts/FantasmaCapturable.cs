@@ -60,6 +60,8 @@ namespace PickABoo.Captura
         /// <summary>Cuánto llevas ganado del tirón actual (0-1).</summary>
         public float ProgresoContra { get; private set; }
         public bool Tirando => m_Fase == FaseTiron.Tirando;
+        /// <summary>Boquilla del Boocatcher que lo está aspirando (null si nadie).</summary>
+        public Transform Boquilla => m_Boquilla;
         public bool Avisando => m_Fase == FaseTiron.Aviso;
         public bool Mareado => m_Fase == FaseTiron.Mareado;
         /// <summary>Agotado: el próximo tirón ganado lo captura.</summary>
@@ -107,6 +109,7 @@ namespace PickABoo.Captura
         bool m_VisualListo;
         SonidoFantasma m_Voz;
         AnimacionFantasma m_Anim;
+        GestosFantasma m_Gestos;
 
         // glow: capa duplicada aditiva, apagada en reposo
         Material m_Glow;
@@ -226,6 +229,9 @@ namespace PickABoo.Captura
                 Tintar(perfil.color);
             }
             CrearGlow();
+            // la cara antes que la animación: necesita el modelo a su tamaño (el pop de aparición empieza en 0)
+            m_Gestos = GetComponent<GestosFantasma>();
+            if (!m_Gestos) m_Gestos = gameObject.AddComponent<GestosFantasma>();
             m_Anim = GetComponent<AnimacionFantasma>();
             if (!m_Anim) m_Anim = gameObject.AddComponent<AnimacionFantasma>();
             if (!GetComponent<IndicadoresFantasma>()) gameObject.AddComponent<IndicadoresFantasma>();
@@ -419,6 +425,7 @@ namespace PickABoo.Captura
             else Destello(k_GlowBien, 0.75f, 0.35f);
 
             if (m_Anim) m_Anim.Golpe(remate || TironEpico ? -0.55f : perfecto ? -0.45f : -0.35f);   // aplastado como gelatina
+            if (m_Gestos) m_Gestos.Dolor(perfecto || TironEpico || remate);
             if (remate)
             {
                 Resistencia01 = 0f;
@@ -444,6 +451,7 @@ namespace PickABoo.Captura
             Resistencia01 = Mathf.Min(1f, Resistencia01 + perfil.recuperaAlPerder * (TironDeRemate ? 0.5f : 1f) * (1f - ProgresoContra));
             m_Hinchar = 0.12f;
             if (m_Anim) m_Anim.Impulso(4.5f);   // se estira chulo: te ha ganado
+            if (m_Gestos) m_Gestos.Burla();
             Calmar();
             m_Captor?.TironPerdido(this);
         }
