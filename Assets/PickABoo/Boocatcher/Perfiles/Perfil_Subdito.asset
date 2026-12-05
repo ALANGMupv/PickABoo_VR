@@ -21,14 +21,14 @@ MonoBehaviour:
   tiempoAburrido: 15
   arrastreMaximo: 0.45
   sacudida: 0.03
-  distanciaMinima: 1.2
+  distanciaMinima: 1
   pausaEntreTirones: {x: 0.84, y: 1.2}
   avisoTiron: 0.4
   duracionTiron: 0.96
   distanciaTiron: 1.0
   aleatoriedad: 0
   cambiosBruscos: 0
-  fuerzaSobreArma: 12.0
+  fuerzaSobreArma: 8
   distanciaParaGanar: 0.075
   ventanaPerfecto: 0.48
   tensionPorTiron: 0.405

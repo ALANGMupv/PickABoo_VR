@@ -271,6 +271,9 @@ namespace PickABoo.Captura
 
         void CambiarFase(FaseTiron f) { m_Fase = f; m_TFase = 0f; }
 
+        /// <summary>Distancia mínima a la boquilla contando el tamaño del fantasma (se mide al borde, no al centro).</summary>
+        float DistanciaMinima => perfil.distanciaMinima + perfil.altura * 0.5f;
+
         float DuracionAviso => perfil.avisoTiron * (TironEpico ? 1.4f : 1f);
 
         /// <summary>Final del aviso (0-1): se encoge y se acerca un poco a ti antes de salir disparado.</summary>
@@ -327,7 +330,7 @@ namespace PickABoo.Captura
             if (m_Boquilla == null) return;
             Vector3 d = m_Boquilla.position - m_Ancla;
             float dist = d.magnitude;
-            float max = Mathf.Max(0f, dist - perfil.distanciaMinima);
+            float max = Mathf.Max(0f, dist - DistanciaMinima);
             if (max > 0f) m_Ancla += d / dist * Mathf.Min(metros, max);
         }
 
@@ -352,8 +355,8 @@ namespace PickABoo.Captura
             {
                 Vector3 d = m_Ancla - m_Boquilla.position;
                 float dist = d.magnitude;
-                if (dist < perfil.distanciaMinima)
-                    m_Ancla = m_Boquilla.position + (dist > 0.001f ? d / dist : m_Boquilla.forward) * perfil.distanciaMinima;
+                if (dist < DistanciaMinima)
+                    m_Ancla = m_Boquilla.position + (dist > 0.001f ? d / dist : m_Boquilla.forward) * DistanciaMinima;
             }
         }
 
@@ -404,7 +407,7 @@ namespace PickABoo.Captura
             if (m_Boquilla != null)
             {
                 // lo que se ve tampoco se pega (el latigazo puede pasarse un poco más)
-                float minVisual = perfil.distanciaMinima * 0.5f;
+                float minVisual = DistanciaMinima * 0.7f;
                 Vector3 d = pos - m_Boquilla.position;
                 if (d.magnitude < minVisual && d.sqrMagnitude > 0.000001f)
                 {

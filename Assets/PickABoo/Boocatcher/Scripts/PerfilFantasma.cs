@@ -33,8 +33,8 @@ namespace PickABoo.Captura
         [Range(0, 1)] public float arrastreMaximo = 0.45f;
         [Tooltip("Cuánto se sacude mientras lo aspiras (metros)")]
         public float sacudida = 0.03f;
-        [Tooltip("Nunca se acerca a la boquilla más que esto mientras pelea (m)")]
-        public float distanciaMinima = 1.2f;
+        [Tooltip("Hueco mínimo entre la boquilla y el BORDE del fantasma mientras pelea (m); se le suma la mitad de su altura")]
+        public float distanciaMinima = 1.0f;
 
         [Header("Tirones")]
         [Tooltip("Segundos entre tirones (mínimo y máximo)")]

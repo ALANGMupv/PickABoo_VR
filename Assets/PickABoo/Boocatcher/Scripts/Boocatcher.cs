@@ -47,6 +47,8 @@ namespace PickABoo.Captura
         public float inerciaMaxima = 12f;
         [Tooltip("Cabeceo hacia arriba al arrancar el motor (grados)")]
         public float retroceso = 5f;
+        [Tooltip("Lo máximo que el fantasma puede inclinar el arma al tirar (grados), sea cual sea el fantasma")]
+        public float inclinacionMaxima = 15f;
         [Tooltip("Temblor del aparato con el motor a tope (grados)")]
         public float temblorMotor = 0.7f;
 
@@ -365,7 +367,7 @@ namespace PickABoo.Captura
                 Vector3 adelante = mundo * Vector3.forward;
                 Vector3 lateral = f.DireccionTiron - Vector3.Project(f.DireccionTiron, adelante);
                 Vector3 eje = Vector3.Cross(adelante, lateral);
-                float g = m_ArrastreArma * f.perfil.fuerzaSobreArma * (f.TironEpico ? 1.6f : 1f);
+                float g = m_ArrastreArma * Mathf.Min(inclinacionMaxima, f.perfil.fuerzaSobreArma * (f.TironEpico ? 1.25f : 1f));
                 if (eje.sqrMagnitude > 0.0001f) mundo = Quaternion.AngleAxis(g * Mathf.Clamp01(lateral.magnitude * 2f), eje.normalized) * mundo;
                 mundo = Quaternion.AngleAxis(g * 0.7f, mundo * Vector3.right) * mundo;
             }
