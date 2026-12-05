@@ -14,8 +14,10 @@ namespace PickABoo.Captura
         public PerfilFantasma[] perfiles;
         [Tooltip("Distancia al jugador a la que aparece (m)")]
         public Vector2 distancia = new Vector2(1.8f, 2.8f);
-        [Tooltip("Mitad del tamaño de la sala: no sale fuera de ella")]
-        public float limiteSala = 3.3f;
+        [Tooltip("Centro de la zona libre de la sala donde pueden estar los fantasmas")]
+        public Vector3 centroSala = Vector3.zero;
+        [Tooltip("Ancho (x) y fondo (z) de esa zona: no salen fuera (ni se meten en paredes o muebles grandes)")]
+        public Vector2 tamanoSala = new Vector2(6.6f, 6.6f);
         public float esperaEntreFantasmas = 2f;
 
         int m_Perfil;
@@ -31,7 +33,7 @@ namespace PickABoo.Captura
             m_Panel = GetComponent<PanelAjustes>();
             if (!m_Panel) m_Panel = gameObject.AddComponent<PanelAjustes>();
             // los fantasmas no salen de la sala al dar tirones (alto: de 0,5 a 2,3 m)
-            FantasmaCapturable.LimitesZona = new Bounds(new Vector3(0f, 1.4f, 0f), new Vector3(limiteSala * 2f, 1.8f, limiteSala * 2f));
+            FantasmaCapturable.LimitesZona = new Bounds(new Vector3(centroSala.x, 1.4f, centroSala.z), new Vector3(tamanoSala.x, 1.8f, tamanoSala.y));
         }
 
         void OnDestroy() => FantasmaCapturable.LimitesZona = null;
@@ -75,8 +77,8 @@ namespace PickABoo.Captura
             frente.Normalize();
             Vector3 lado = Vector3.Cross(Vector3.up, frente);
             Vector3 pos = cam.position + frente * Random.Range(distancia.x, distancia.y) + lado * Random.Range(-0.8f, 0.8f);
-            pos.x = Mathf.Clamp(pos.x, -limiteSala, limiteSala);
-            pos.z = Mathf.Clamp(pos.z, -limiteSala, limiteSala);
+            pos.x = Mathf.Clamp(pos.x, centroSala.x - tamanoSala.x * 0.5f, centroSala.x + tamanoSala.x * 0.5f);
+            pos.z = Mathf.Clamp(pos.z, centroSala.z - tamanoSala.y * 0.5f, centroSala.z + tamanoSala.y * 0.5f);
             pos.y = Mathf.Max(0.6f, cam.position.y + Random.Range(-0.35f, 0.15f));
 
             var go = Instantiate(prefabFantasma, pos, Quaternion.identity);
