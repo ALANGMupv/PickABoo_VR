@@ -15,9 +15,23 @@ MonoBehaviour:
   nombre: "S\xFAbdito"
   color: {r: 1, g: 1, b: 1, a: 1}
   altura: 0.55
-  resistencia: 2.5
+  resistencia: 10
   recuperacionPorSegundo: 0.15
   tiempoParaEscapar: 1.5
   tiempoAburrido: 15
-  arrastreMaximo: 0.55
-  sacudida: 0.025
+  arrastreMaximo: 0.45
+  sacudida: 0.03
+  pausaEntreTirones: {x: 1.4, y: 2.0}
+  avisoTiron: 0.5
+  duracionTiron: 1.2
+  distanciaTiron: 1.0
+  aleatoriedad: 0
+  cambiosBruscos: 0
+  fuerzaSobreArma: 10
+  distanciaParaGanar: 0.1
+  ventanaPerfecto: 0.4
+  tensionPorTiron: 0.45
+  danoAlGanar: 0.4
+  recuperaAlPerder: 0.05
+  umbralRemate: 0.25
+  multiplicadorRemate: 1.5

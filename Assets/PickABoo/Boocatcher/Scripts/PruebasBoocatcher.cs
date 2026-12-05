@@ -22,6 +22,14 @@ namespace PickABoo.Captura
         FantasmaCapturable m_Actual;
         float m_Espera = 1f;
 
+        void Awake()
+        {
+            // los fantasmas no salen de la sala al dar tirones (alto: de 0,5 a 2,3 m)
+            FantasmaCapturable.LimitesZona = new Bounds(new Vector3(0f, 1.4f, 0f), new Vector3(limiteSala * 2f, 1.8f, limiteSala * 2f));
+        }
+
+        void OnDestroy() => FantasmaCapturable.LimitesZona = null;
+
         void Update()
         {
             var kb = Keyboard.current;

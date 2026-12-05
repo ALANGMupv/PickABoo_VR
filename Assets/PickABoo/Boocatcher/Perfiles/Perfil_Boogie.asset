@@ -15,9 +15,23 @@ MonoBehaviour:
   nombre: Boogie
   color: {r: 0.8509804, g: 0.8235294, b: 0.8235294, a: 1}
   altura: 1.1
-  resistencia: 8
+  resistencia: 20
   recuperacionPorSegundo: 0.15
   tiempoParaEscapar: 1.5
   tiempoAburrido: 15
-  arrastreMaximo: 0.55
-  sacudida: 0.025
+  arrastreMaximo: 0.45
+  sacudida: 0.03
+  pausaEntreTirones: {x: 1.1, y: 1.6}
+  avisoTiron: 0.35
+  duracionTiron: 1.2
+  distanciaTiron: 1.5
+  aleatoriedad: 0.7
+  cambiosBruscos: 0
+  fuerzaSobreArma: 18
+  distanciaParaGanar: 0.2
+  ventanaPerfecto: 0.3
+  tensionPorTiron: 0.45
+  danoAlGanar: 0.18
+  recuperaAlPerder: 0.1
+  umbralRemate: 0.22
+  multiplicadorRemate: 1.5

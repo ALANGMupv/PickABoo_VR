@@ -611,8 +611,8 @@ MonoBehaviour:
   deposito: {fileID: 4343536599697529317}
   depositoRenderer: {fileID: 4740199898674333020}
   colorCaptura: {r: 1, g: 0.74, b: 0.35, a: 1}
-  vibracionVacio: 0.06
-  vibracionAspirando: 0.25
+  materialCuerda: {fileID: 2100000, guid: 0e63acaad5f354e4b81b317456b0188d, type: 2}
+  fuente: {fileID: 11400000, guid: 64c0a228b51fbc245b835adaed2803b7, type: 2}
   vibracionCaptura: 1
   volverAlSoltar: 1
   duracionVuelta: 0.6

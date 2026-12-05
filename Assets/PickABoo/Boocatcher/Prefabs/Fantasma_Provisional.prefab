@@ -49,7 +49,7 @@ MonoBehaviour:
   estirador: {fileID: 4240236727313991259}
   orientacion: {fileID: 8910743817122823226}
   alturaModelo: 0.7
-  giroModelo: 0
+  giroModelo: 90
 --- !u!1 &5699615539527861913
 GameObject:
   m_ObjectHideFlags: 0

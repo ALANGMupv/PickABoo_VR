@@ -2,21 +2,30 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using Random = UnityEngine.Random;
 
 namespace PickABoo.Captura
 {
     /// <summary>
     /// Un fantasma que se puede aspirar con el <see cref="Boocatcher"/>.
-    /// Flota mirando al jugador; mientras lo aspiran pierde resistencia, se acerca a la boquilla, se estira hacia ella
-    /// y se sacude. Si sale del cono demasiado tiempo se escapa; si llega a 0 entra en la boquilla.
+    ///
+    /// Al aspirarlo queda enganchado por una cuerda de succión. Cada poco avisa ("!") y da un tirón alejándose:
+    /// para ganarlo hay que JALAR EL BOOCATCHER HACIA TI. Mientras jalas notas clics y lo ves retroceder;
+    /// al ganar queda mareado (aspirar le hace el doble). Si lo ganas muy rápido es PERFECTO y sube el combo.
+    /// Cuando le queda poca resistencia entra en remate: un último jalón grande lo captura.
+    /// Si no jalas, la tensión de la cuerda sube y al llegar a 1 se rompe y se escapa.
+    ///
     /// Jerarquía: raíz (centro del fantasma) → estirador → orientacion → modelo.
     /// </summary>
     public class FantasmaCapturable : MonoBehaviour
     {
         public enum Estado { Libre, Atrapado, Capturado, Escapado }
+        public enum Expresion { Chulo, Esforzandose, Asustado, Mareado, Agotado }
 
         /// <summary>Fantasmas que se pueden aspirar ahora mismo.</summary>
         public static readonly List<FantasmaCapturable> Activos = new List<FantasmaCapturable>();
+        /// <summary>Zona de la que no puede salir al tirar (la pone la escena; null = sin límite).</summary>
+        public static Bounds? LimitesZona;
 
         public PerfilFantasma perfil;
         [Tooltip("Se gira hacia la boquilla y se escala en Z para estirar el fantasma")]
@@ -25,19 +34,48 @@ namespace PickABoo.Captura
         public Transform orientacion;
         [Tooltip("Altura del modelo dentro del prefab (para escalarlo a la del perfil)")]
         public float alturaModelo = 0.7f;
-        [Tooltip("Giro extra si el modelo no mira hacia su +Z")]
-        public float giroModelo = 0f;
+        [Tooltip("Giro extra si el modelo no mira hacia su +Z (90 o -90 si mira de lado)")]
+        public float giroModelo = 90f;
+
+        const float k_MetrosPorClic = 0.03f;
+        const float k_SueloPasivo = 0.03f;   // aspirar sin más no lo captura: hace falta el remate
 
         public Estado EstadoActual { get; private set; } = Estado.Libre;
+        public Expresion ExpresionActual { get; private set; } = Expresion.Chulo;
         /// <summary>Resistencia que le queda (1 = entera, 0 = vencido).</summary>
         public float Resistencia01 { get; private set; } = 1f;
+        /// <summary>Tensión de la cuerda (a 1 se rompe y se escapa).</summary>
+        public float Tension01 { get; private set; }
+        /// <summary>Cuánto llevas ganado del tirón actual (0-1).</summary>
+        public float ProgresoContra { get; private set; }
+        public bool Tirando => m_Fase == FaseTiron.Tirando;
+        public bool Avisando => m_Fase == FaseTiron.Aviso;
+        public bool Mareado => m_Fase == FaseTiron.Mareado;
+        /// <summary>Agotado: el próximo tirón ganado lo captura.</summary>
+        public bool EnRemate => EstadoActual == Estado.Atrapado && perfil != null && Resistencia01 <= perfil.umbralRemate;
+        /// <summary>El tirón en curso es el del remate.</summary>
+        public bool TironDeRemate { get; private set; }
+        /// <summary>Tirones perfectos seguidos.</summary>
+        public int Combo { get; private set; }
+        public int ComboMaximo { get; private set; }
+        /// <summary>Hacia dónde tira (mundo).</summary>
+        public Vector3 DireccionTiron => m_DirTiron;
 
         public event Action<FantasmaCapturable> AlCapturar;
         public event Action<FantasmaCapturable> AlEscapar;
+        public event Action<FantasmaCapturable, Expresion> AlCambiarExpresion;
+
+        enum FaseTiron { Calma, Aviso, Tirando, Mareado }
+        FaseTiron m_Fase;
+        float m_TFase, m_ProximoTiron;
+        Vector3 m_DirTiron = Vector3.forward;
+        float m_LadoFijo = 1f;
+        float m_MetrosJalados, m_MetrosProximoClic;
 
         Vector3 m_Ancla;
-        float m_Fase, m_FueraCono, m_SinAtacar, m_Arrastre, m_Estiramiento;
-        float m_SuccionFrame;           // fuerza que le aplica el Boocatcher este frame (0 si nadie)
+        float m_FaseFlotar, m_SinSuccion, m_SinAtacar;
+        float m_Arrastre, m_Estiramiento, m_Hinchar, m_Inclinar;
+        float m_SuccionFrame;
         Transform m_Boquilla;
         Boocatcher m_Captor;
         Transform m_Camara;
@@ -49,7 +87,8 @@ namespace PickABoo.Captura
         void Start()
         {
             m_Ancla = transform.position;
-            m_Fase = UnityEngine.Random.value * 10f;
+            m_FaseFlotar = Random.value * 10f;
+            m_LadoFijo = Random.value < 0.5f ? -1f : 1f;
             if (Camera.main) m_Camara = Camera.main.transform;
             if (perfil != null)
             {
@@ -57,6 +96,7 @@ namespace PickABoo.Captura
                 transform.localScale = Vector3.one * m_EscalaBase;
                 Tintar(perfil.color);
             }
+            if (!GetComponent<IndicadoresFantasma>()) gameObject.AddComponent<IndicadoresFantasma>();
         }
 
         void Tintar(Color c)
@@ -76,7 +116,7 @@ namespace PickABoo.Captura
             }
         }
 
-        /// <summary>El Boocatcher lo llama cada frame que el fantasma está dentro de su cono.</summary>
+        /// <summary>El Boocatcher lo llama cada frame que lo está aspirando.</summary>
         public void Succionar(Boocatcher captor, Transform boquilla, float fuerza)
         {
             if (EstadoActual == Estado.Capturado || EstadoActual == Estado.Escapado) return;
@@ -87,98 +127,272 @@ namespace PickABoo.Captura
 
         void Update()
         {
-            if (EstadoActual == Estado.Capturado || EstadoActual == Estado.Escapado) return;
+            if (EstadoActual == Estado.Capturado || EstadoActual == Estado.Escapado || perfil == null) return;
             float dt = Time.deltaTime;
             float s = m_SuccionFrame;
             m_SuccionFrame = 0f;
 
             if (s > 0f)
             {
-                EstadoActual = Estado.Atrapado;
-                m_FueraCono = 0f;
-                m_SinAtacar = 0f;
-                Resistencia01 -= s * dt / Mathf.Max(0.1f, perfil ? perfil.resistencia : 2.5f);
-                if (Resistencia01 <= 0f)
+                if (EstadoActual == Estado.Libre)
                 {
-                    Resistencia01 = 0f;
-                    StartCoroutine(Absorber());
-                    return;
+                    EstadoActual = Estado.Atrapado;
+                    CambiarFase(FaseTiron.Calma);
+                    m_ProximoTiron = Random.Range(0.5f, 0.8f);   // el primer tirón llega pronto
                 }
+                m_SinSuccion = 0f;
+                m_SinAtacar = 0f;
+                float mult = Tirando ? 0.25f : Mareado ? 2f : 1f;
+                float suelo = Mathf.Min(Resistencia01, k_SueloPasivo);
+                Resistencia01 = Mathf.Max(suelo, Resistencia01 - s * mult * dt / Mathf.Max(0.1f, perfil.resistencia));
+            }
+            else if (EstadoActual == Estado.Atrapado)
+            {
+                m_SinSuccion += dt;
+                if (m_SinSuccion > perfil.tiempoParaEscapar) { StartCoroutine(Escapar(false)); return; }
+                Resistencia01 = Mathf.Min(1f, Resistencia01 + perfil.recuperacionPorSegundo * dt);
             }
             else
             {
-                if (EstadoActual == Estado.Atrapado)
-                {
-                    m_FueraCono += dt;
-                    if (m_FueraCono > (perfil ? perfil.tiempoParaEscapar : 1.5f)) { StartCoroutine(Escapar()); return; }
-                }
-                else
-                {
-                    m_SinAtacar += dt;
-                    if (m_SinAtacar > (perfil ? perfil.tiempoAburrido : 15f)) { StartCoroutine(Escapar()); return; }
-                }
-                Resistencia01 = Mathf.Min(1f, Resistencia01 + (perfil ? perfil.recuperacionPorSegundo : 0.15f) * dt);
+                m_SinAtacar += dt;
+                if (m_SinAtacar > perfil.tiempoAburrido) { StartCoroutine(Escapar(false)); return; }
+                Resistencia01 = Mathf.Min(1f, Resistencia01 + perfil.recuperacionPorSegundo * dt);
             }
 
+            if (EstadoActual == Estado.Atrapado)
+            {
+                ActualizarTiron(dt, s);
+                if (EstadoActual != Estado.Atrapado) return;   // capturado en el remate
+                if (Tension01 >= 1f) { StartCoroutine(Escapar(true)); return; }
+            }
+
+            ActualizarExpresion();
             Mover(s, dt);
         }
 
+        // ---------------------------------------------------------------- tirones
+
+        void ActualizarTiron(float dt, float succion)
+        {
+            if (m_Boquilla == null) return;
+            m_TFase += dt;
+
+            switch (m_Fase)
+            {
+                case FaseTiron.Calma:
+                    Tension01 = Mathf.MoveTowards(Tension01, 0f, 0.15f * dt);
+                    if (succion > 0f) Recoger(0.2f * succion * dt);
+                    if (m_TFase >= m_ProximoTiron)
+                    {
+                        TironDeRemate = EnRemate;
+                        m_DirTiron = ElegirDireccion();
+                        ProgresoContra = 0f;
+                        m_MetrosJalados = 0f;
+                        m_MetrosProximoClic = k_MetrosPorClic;
+                        CambiarFase(FaseTiron.Aviso);
+                        m_Captor?.AvisoTiron(this);
+                    }
+                    break;
+
+                case FaseTiron.Aviso:
+                    if (m_TFase >= perfil.avisoTiron) CambiarFase(FaseTiron.Tirando);
+                    break;
+
+                case FaseTiron.Tirando:
+                {
+                    float dur = Mathf.Max(0.1f, perfil.duracionTiron);
+                    if (perfil.cambiosBruscos && Random.value < dt * 2.5f) m_DirTiron = ElegirDireccion();
+
+                    // jalar hacia ti = mover la mano en sentido contrario a la línea boquilla → fantasma
+                    Vector3 eje = transform.position - m_Boquilla.position;
+                    eje = eje.sqrMagnitude > 0.0001f ? eje.normalized : m_DirTiron;
+                    float necesario = perfil.distanciaParaGanar * (TironDeRemate ? perfil.multiplicadorRemate : 1f);
+                    float jalado = m_Captor != null ? Mathf.Max(0f, Vector3.Dot(m_Captor.VelocidadMano * Time.unscaledDeltaTime, -eje)) : 0f;
+                    if (jalado > 0f)
+                    {
+                        m_MetrosJalados += jalado;
+                        ProgresoContra = Mathf.Clamp01(m_MetrosJalados / Mathf.Max(0.02f, necesario));
+                        m_Ancla -= eje * jalado * 1.5f;                         // se le ve retroceder mientras jalas
+                        while (m_MetrosJalados >= m_MetrosProximoClic)
+                        {
+                            m_MetrosProximoClic += k_MetrosPorClic;
+                            m_Captor?.ClicProgreso(this, ProgresoContra);
+                        }
+                    }
+                    if (ProgresoContra >= 1f) { GanarTiron(m_TFase <= perfil.ventanaPerfecto); break; }
+
+                    // tira fuerte al principio y se cansa; cuanto más le ganas, menos avanza
+                    float resto = 1f - ProgresoContra;
+                    float k = m_TFase / dur;
+                    m_Ancla += m_DirTiron * (perfil.distanciaTiron / dur) * Mathf.Lerp(1.6f, 0.4f, k) * resto * dt;
+                    float subida = perfil.tensionPorTiron * (TironDeRemate ? 0.5f : 1f);
+                    Tension01 += subida / dur * resto * dt;
+                    if (TironDeRemate) Tension01 = Mathf.Min(Tension01, 0.9f);   // en el remate no se suelta
+                    if (m_TFase >= dur) PerderTiron();
+                    break;
+                }
+
+                case FaseTiron.Mareado:
+                    Tension01 = Mathf.MoveTowards(Tension01, 0f, 0.8f * dt);
+                    if (succion > 0f) Recoger(0.35f * succion * dt);
+                    if (m_TFase >= 1f) Calmar();
+                    break;
+            }
+            LimitarAncla();
+        }
+
+        void CambiarFase(FaseTiron f) { m_Fase = f; m_TFase = 0f; }
+
+        void Calmar()
+        {
+            CambiarFase(FaseTiron.Calma);
+            // agotado: vuelve a intentarlo enseguida
+            m_ProximoTiron = EnRemate
+                ? Random.Range(0.5f, 0.8f)
+                : Random.Range(perfil.pausaEntreTirones.x, Mathf.Max(perfil.pausaEntreTirones.x, perfil.pausaEntreTirones.y));
+        }
+
+        void GanarTiron(bool perfecto)
+        {
+            if (perfecto) { Combo++; ComboMaximo = Mathf.Max(ComboMaximo, Combo); }
+            Tension01 = 0f;
+            bool remate = TironDeRemate;
+            m_Captor?.TironGanado(this, perfecto, remate);
+
+            if (remate)
+            {
+                Resistencia01 = 0f;
+                StartCoroutine(Absorber(true));
+                return;
+            }
+
+            float dano = perfil.danoAlGanar * (perfecto ? 1.5f : 1f) * (1f + 0.15f * Mathf.Max(0, Combo - 1));
+            // un tirón normal nunca lo captura: como mucho lo deja agotado para el remate
+            Resistencia01 = Mathf.Max(Mathf.Min(perfil.umbralRemate * 0.8f, Resistencia01), Resistencia01 - dano);
+            Recoger(0.35f * Vector3.Distance(m_Ancla, m_Boquilla.position));   // sale despedido hacia la boquilla
+            m_Arrastre = Mathf.Min(1f, m_Arrastre + 0.25f);
+            m_Hinchar = -0.35f;                                                 // aplastado del golpe
+            CambiarFase(FaseTiron.Mareado);
+        }
+
+        void PerderTiron()
+        {
+            Combo = 0;
+            Resistencia01 = Mathf.Min(1f, Resistencia01 + perfil.recuperaAlPerder * (TironDeRemate ? 0.5f : 1f) * (1f - ProgresoContra));
+            m_Hinchar = 0.12f;
+            Calmar();
+            m_Captor?.TironPerdido(this);
+        }
+
+        /// <summary>Acerca el ancla a la boquilla sin pegarla a ella.</summary>
+        void Recoger(float metros)
+        {
+            if (m_Boquilla == null) return;
+            Vector3 d = m_Boquilla.position - m_Ancla;
+            float dist = d.magnitude;
+            float max = Mathf.Max(0f, dist - 0.9f);
+            if (max > 0f) m_Ancla += d / dist * Mathf.Min(metros, max);
+        }
+
+        /// <summary>Sobre todo alejándose de la boquilla, con algo de lado para que se vea moverse.</summary>
+        Vector3 ElegirDireccion()
+        {
+            Vector3 eje = transform.position - m_Boquilla.position;
+            eje = eje.sqrMagnitude > 0.0001f ? eje.normalized : Vector3.forward;
+            Vector3 lateral = Vector3.Cross(Vector3.up, eje);
+            lateral = lateral.sqrMagnitude > 0.0001f ? lateral.normalized : Vector3.right;
+            float lado = Random.value < perfil.aleatoriedad ? (Random.value < 0.5f ? -1f : 1f) : m_LadoFijo;
+            if (perfil.cambiosBruscos) m_LadoFijo = -m_LadoFijo;
+            float vertical = Random.Range(-0.2f, 0.35f) * perfil.aleatoriedad;
+            return (eje * 0.85f + lateral * lado * (0.35f + 0.3f * perfil.aleatoriedad) + Vector3.up * vertical).normalized;
+        }
+
+        void LimitarAncla()
+        {
+            if (LimitesZona is Bounds b) m_Ancla = b.ClosestPoint(m_Ancla);
+        }
+
+        void ActualizarExpresion()
+        {
+            Expresion e;
+            if (EstadoActual == Estado.Libre) e = Expresion.Chulo;
+            else if (Mareado) e = Expresion.Mareado;
+            else if (EnRemate) e = Expresion.Agotado;
+            else if (Avisando || Tirando) e = Expresion.Esforzandose;
+            else e = Resistencia01 < 0.6f ? Expresion.Asustado : Expresion.Chulo;
+            if (e == ExpresionActual) return;
+            ExpresionActual = e;
+            AlCambiarExpresion?.Invoke(this, e);
+        }
+
+        // ---------------------------------------------------------------- aspecto
+
         void Mover(float succion, float dt)
         {
-            float t = Time.time + m_Fase;
-            // flotar en reposo
+            float t = Time.time + m_FaseFlotar;
             Vector3 reposo = m_Ancla + new Vector3(Mathf.Sin(t * 0.7f) * 0.04f, Mathf.Sin(t * 1.6f) * 0.05f, Mathf.Cos(t * 0.9f) * 0.03f);
 
-            // cuanto menos resistencia, más se acerca a la boquilla y más se estira
             float vencido = 1f - Resistencia01;
-            float arrastreMax = perfil ? perfil.arrastreMaximo : 0.55f;
-            float objetivoArrastre = succion > 0f ? Mathf.Lerp(0.08f, arrastreMax, vencido) : 0f;
-            float objetivoEstirar = succion > 0f ? Mathf.Lerp(0.15f, 0.6f, vencido) * Mathf.Lerp(0.6f, 1f, succion) : 0f;
+            float objetivoArrastre = succion > 0f ? Mathf.Lerp(0.03f, perfil.arrastreMaximo, vencido) * (Tirando ? 0.3f : 1f) : 0f;
+            float objetivoEstirar = succion > 0f ? Mathf.Lerp(0.2f, 0.7f, vencido) * Mathf.Lerp(0.6f, 1f, succion) : 0f;
+            if (Tirando) objetivoEstirar *= 0.5f;
             float k = 1f - Mathf.Exp(-6f * dt);
             m_Arrastre = Mathf.Lerp(m_Arrastre, objetivoArrastre, k);
             m_Estiramiento = Mathf.Lerp(m_Estiramiento, objetivoEstirar, k);
 
             Vector3 pos = reposo;
             if (m_Boquilla != null) pos = Vector3.Lerp(reposo, m_Boquilla.position, m_Arrastre);
-            if (succion > 0f)
+            if (succion > 0f || Avisando || Tirando)
             {
-                float sac = (perfil ? perfil.sacudida : 0.025f) * Mathf.Lerp(0.4f, 1f, vencido);
+                float sac = perfil.sacudida * Mathf.Lerp(0.5f, 1f, vencido) * (Avisando ? 2.5f : Tirando ? 1.8f : 1f);
                 pos += new Vector3(Mathf.PerlinNoise(t * 9f, 0f) - 0.5f, Mathf.PerlinNoise(0f, t * 9f) - 0.5f, Mathf.PerlinNoise(t * 9f, t * 9f) - 0.5f) * 2f * sac;
             }
             transform.position = pos;
+
+            // aviso: se hincha; al tirar se inclina; al ganarle queda aplastado
+            m_Hinchar = Mathf.Lerp(m_Hinchar, Avisando ? 0.22f : 0f, 1f - Mathf.Exp(-9f * dt));
+            m_Inclinar = Mathf.Lerp(m_Inclinar, Tirando ? 1f : 0f, 1f - Mathf.Exp(-8f * dt));
+            transform.localScale = Vector3.one * m_EscalaBase * (1f + m_Hinchar);
             Orientar();
         }
 
         void Orientar()
         {
-            // mira al jugador (solo en horizontal)
-            Quaternion mirar = transform.rotation;
+            Quaternion mirar = Quaternion.identity;
             if (m_Camara != null)
             {
                 Vector3 h = m_Camara.position - transform.position; h.y = 0f;
-                if (h.sqrMagnitude > 0.0001f) mirar = Quaternion.LookRotation(h) * Quaternion.Euler(0f, giroModelo, 0f);
+                if (h.sqrMagnitude > 0.0001f) mirar = Quaternion.LookRotation(h);
             }
+            if (m_Inclinar > 0.01f)
+            {
+                Vector3 eje = Vector3.Cross(Vector3.up, m_DirTiron);
+                if (eje.sqrMagnitude > 0.0001f) mirar = Quaternion.AngleAxis(30f * m_Inclinar, eje.normalized) * mirar;
+            }
+            if (Mareado) mirar = Quaternion.AngleAxis(Mathf.Sin(Time.time * 9f) * 14f, mirar * Vector3.forward) * mirar;   // se bambolea
+            mirar *= Quaternion.Euler(0f, giroModelo, 0f);
 
-            // estirar hacia la boquilla
             if (estirador != null)
             {
                 Vector3 haciaBoquilla = m_Boquilla != null ? m_Boquilla.position - transform.position : Vector3.forward;
                 if (haciaBoquilla.sqrMagnitude > 0.0001f) estirador.rotation = Quaternion.LookRotation(haciaBoquilla);
                 float e = m_Estiramiento;
-                float ancho = 1f / Mathf.Sqrt(1f + e);   // conserva más o menos el volumen
+                float ancho = 1f / Mathf.Sqrt(1f + e);
                 estirador.localScale = new Vector3(ancho, ancho, 1f + e);
             }
             if (orientacion != null) orientacion.rotation = mirar;
         }
 
-        IEnumerator Absorber()
+        // ---------------------------------------------------------------- final
+
+        IEnumerator Absorber(bool remate)
         {
             EstadoActual = Estado.Capturado;
             Activos.Remove(this);
-            m_Captor?.FantasmaCapturado(this);
+            m_Captor?.FantasmaCapturado(this, remate);
             Vector3 p0 = transform.position;
             float e0 = m_Estiramiento;
-            const float dur = 0.28f;
+            float dur = remate ? 0.4f : 0.3f;
             for (float t = 0; t < dur; t += Time.deltaTime)
             {
                 float k = t / dur;
@@ -186,7 +400,7 @@ namespace PickABoo.Captura
                 Vector3 destino = m_Boquilla != null ? m_Boquilla.position : p0;
                 transform.position = Vector3.Lerp(p0, destino, k2);
                 transform.localScale = Vector3.one * m_EscalaBase * Mathf.Lerp(1f, 0.05f, k2);
-                m_Estiramiento = Mathf.Lerp(e0, 2.5f, k);
+                m_Estiramiento = Mathf.Lerp(e0, 3f, k);
                 Orientar();
                 yield return null;
             }
@@ -194,15 +408,18 @@ namespace PickABoo.Captura
             Destroy(gameObject);
         }
 
-        IEnumerator Escapar()
+        IEnumerator Escapar(bool cuerdaRota)
         {
             EstadoActual = Estado.Escapado;
             Activos.Remove(this);
-            m_Captor?.FantasmaEscapado(this);
+            m_Captor?.FantasmaEscapado(this, cuerdaRota);
             Vector3 p0 = transform.position;
-            Vector3 lejos = p0 + Vector3.up * 0.6f + (m_Camara ? (p0 - m_Camara.position).normalized * 0.8f : Vector3.forward);
-            const float dur = 0.5f;
+            Vector3 fuera = m_Camara ? (p0 - m_Camara.position) : Vector3.forward;
+            fuera.y = 0f;
+            if (fuera.sqrMagnitude < 0.0001f) fuera = Vector3.forward;
+            Vector3 lejos = p0 + Vector3.up * 0.6f + (cuerdaRota ? m_DirTiron * 1.2f : fuera.normalized * 0.8f);
             m_Boquilla = null;
+            float dur = cuerdaRota ? 0.7f : 0.5f;
             for (float t = 0; t < dur; t += Time.deltaTime)
             {
                 float k = Mathf.SmoothStep(0, 1, t / dur);

@@ -15,9 +15,23 @@ MonoBehaviour:
   nombre: Boobert
   color: {r: 0.7490196, g: 0.8392157, b: 1, a: 1}
   altura: 0.75
-  resistencia: 4
+  resistencia: 12
   recuperacionPorSegundo: 0.15
   tiempoParaEscapar: 1.5
   tiempoAburrido: 15
-  arrastreMaximo: 0.55
-  sacudida: 0.025
+  arrastreMaximo: 0.45
+  sacudida: 0.03
+  pausaEntreTirones: {x: 1.4, y: 2.0}
+  avisoTiron: 0.45
+  duracionTiron: 1.1
+  distanciaTiron: 1.2
+  aleatoriedad: 0.2
+  cambiosBruscos: 0
+  fuerzaSobreArma: 12
+  distanciaParaGanar: 0.12
+  ventanaPerfecto: 0.35
+  tensionPorTiron: 0.5
+  danoAlGanar: 0.3
+  recuperaAlPerder: 0.07
+  umbralRemate: 0.25
+  multiplicadorRemate: 1.5

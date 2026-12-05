@@ -15,9 +15,23 @@ MonoBehaviour:
   nombre: Boozy
   color: {r: 1, g: 0.94509804, b: 0.6901961, a: 1}
   altura: 0.85
-  resistencia: 6
+  resistencia: 14
   recuperacionPorSegundo: 0.15
   tiempoParaEscapar: 1.5
   tiempoAburrido: 15
-  arrastreMaximo: 0.55
-  sacudida: 0.025
+  arrastreMaximo: 0.45
+  sacudida: 0.03
+  pausaEntreTirones: {x: 1.0, y: 1.5}
+  avisoTiron: 0.3
+  duracionTiron: 0.9
+  distanciaTiron: 1.4
+  aleatoriedad: 1
+  cambiosBruscos: 1
+  fuerzaSobreArma: 15
+  distanciaParaGanar: 0.14
+  ventanaPerfecto: 0.3
+  tensionPorTiron: 0.55
+  danoAlGanar: 0.26
+  recuperaAlPerder: 0.08
+  umbralRemate: 0.25
+  multiplicadorRemate: 1.5

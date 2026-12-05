@@ -1,5 +1,7 @@
 using System.Collections;
+using System.Collections.Generic;
 using PickABoo.Jugador;
+using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.XR.Interaction.Toolkit;
@@ -9,9 +11,13 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 namespace PickABoo.Captura
 {
     /// <summary>
-    /// La aspiradora caza-fantasmas. Se coge con cualquier mano; el gatillo de esa mano (analógico) aspira
-    /// lo que haya dentro del cono que sale de la boquilla. Baja la resistencia del fantasma más centrado,
-    /// muestra su resistencia en la barra y hace vibrar el mando. Al soltarla vuelve a su sitio.
+    /// La aspiradora caza-fantasmas. Se coge con cualquier mano; el gatillo de esa mano (analógico) aspira.
+    ///
+    /// - Sin fantasma enganchado: un cono tenue muestra a dónde apunta; el primer fantasma que entra en él queda enganchado.
+    /// - Con fantasma enganchado: una cuerda de succión los une, salen partículas del fantasma hacia la boquilla,
+    ///   y sus tirones inclinan la aspiradora (hay que tirar en sentido contrario para ganarlos).
+    /// - Peso: todas las piezas cuelgan de un pivote en la empuñadura que sigue a la mano con algo de inercia,
+    ///   retrocede al arrancar el motor y tiembla con él. El motor tarda un poco en coger fuerza.
     /// </summary>
     [RequireComponent(typeof(XRGrabInteractable))]
     public class Boocatcher : MonoBehaviour
@@ -19,28 +25,61 @@ namespace PickABoo.Captura
         [Header("Succión")]
         [Tooltip("Punta de la boquilla; su eje Z es la dirección en la que aspira")]
         public Transform boquilla;
-        [Tooltip("Distancia máxima a la que aspira (m)")]
+        [Tooltip("Distancia máxima a la que engancha un fantasma (m)")]
         public float alcance = 3.5f;
-        [Tooltip("Medio ángulo del cono (grados)")]
+        [Tooltip("Medio ángulo del cono para enganchar (grados)")]
         [Range(5, 45)] public float anguloCono = 18f;
+        [Tooltip("Con el fantasma enganchado, desviación máxima de la boquilla que aún aspira (grados)")]
+        [Range(20, 90)] public float anguloMaxEnganchado = 70f;
         [Tooltip("Por debajo de este valor el gatillo no aspira")]
         [Range(0, 0.5f)] public float zonaMuerta = 0.08f;
         [Tooltip("Capas que tapan la succión (paredes, muebles)")]
         public LayerMask obstaculos = 1;
+        [Tooltip("Segundos que tarda el motor en coger toda su fuerza / en pararse")]
+        public float arranqueMotor = 0.3f, paradaMotor = 0.15f;
+
+        [Header("Peso")]
+        [Tooltip("Escala de las piezas: más grande se lee como más pesado")]
+        public float escalaVisual = 1.35f;
+        [Tooltip("Rapidez con la que sigue el giro de la mano (más bajo = más pesado). En reposo / aspirando")]
+        public float rigidezReposo = 22f, rigidezAspirando = 10f;
+        [Tooltip("Retraso máximo respecto a la mano (grados)")]
+        public float inerciaMaxima = 12f;
+        [Tooltip("Cabeceo hacia arriba al arrancar el motor (grados)")]
+        public float retroceso = 5f;
+        [Tooltip("Temblor del aparato con el motor a tope (grados)")]
+        public float temblorMotor = 0.7f;
 
         [Header("Aspecto")]
         public Transform cono;                  // malla del cono: punta en el origen, base en z=1 con radio 1
         public Renderer conoRenderer;
-        [ColorUsage(true, true)] public Color colorCono = new Color(0.75f, 0.95f, 1f, 0.22f);
+        [ColorUsage(true, true)] public Color colorCono = new Color(0.75f, 0.95f, 1f, 0.12f);
         public Transform barraRelleno;          // se escala en X con la resistencia del fantasma
         public float anchoBarra = 0.066f;
         public Transform deposito;              // da un salto al capturar
         public Renderer depositoRenderer;
         [ColorUsage(true, true)] public Color colorCaptura = new Color(1f, 0.74f, 0.35f, 1f);
+        [Tooltip("Material de la cuerda y de las partículas (Chispas_Ectoplasma del menú)")]
+        public Material materialCuerda;
+        [ColorUsage(true, true)] public Color colorCuerda = new Color(0.55f, 1f, 0.9f, 0.9f);
+        [ColorUsage(true, true)] public Color colorCuerdaTensa = new Color(1f, 0.25f, 0.2f, 1f);
+        [ColorUsage(true, true)] public Color colorCuerdaRemate = new Color(1f, 0.8f, 0.25f, 1f);
+        [Tooltip("Fuente de los textos (¡PERFECTO!, combo, ¡JALA!)")]
+        public TMP_FontAsset fuente;
+
+        [Header("Golpe al ganar")]
+        [Tooltip("Congelado al ganar un tirón (s, tiempo real). 0 = sin congelado")]
+        public float congelado = 0.09f;
+        [Tooltip("Cámara lenta al capturar en el remate (s, tiempo real) y su velocidad")]
+        public float camaraLenta = 0.35f;
+        [Range(0.05f, 1f)] public float velocidadCamaraLenta = 0.3f;
 
         [Header("Vibración")]
-        [Range(0, 1)] public float vibracionVacio = 0.06f;     // aspirando sin nada dentro
-        [Range(0, 1)] public float vibracionAspirando = 0.25f; // con un fantasma, sube según pierde resistencia
+        [Range(0, 1)] public float vibracionMotor = 0.12f;      // zumbido base mientras aspiras
+        [Range(0, 1)] public float vibracionTension = 0.35f;    // se suma según la tensión
+        [Range(0, 1)] public float vibracionTiron = 0.75f;      // mientras el fantasma tira
+        [Range(0, 1)] public float vibracionGanar = 1f;
+        [Range(0, 1)] public float vibracionClic = 0.45f;     // cada clic de carraca al jalar
         [Range(0, 1)] public float vibracionCaptura = 1f;
 
         [Header("Al soltarla")]
@@ -48,18 +87,46 @@ namespace PickABoo.Captura
         public float duracionVuelta = 0.6f;
 
         public int Capturados { get; private set; }
+        /// <summary>Velocidad de la mano que la sostiene (m/s), suavizada.</summary>
+        public Vector3 VelocidadMano { get; private set; }
+        /// <summary>Potencia real del motor (0-1).</summary>
+        public float Motor01 => m_Motor;
 
         XRGrabInteractable m_Agarre;
         IXRSelectInteractor m_Mano;
         InputAction m_Gatillo;
         Vector3 m_PosReposo;
         Quaternion m_RotReposo;
-        float m_Visibilidad;     // del cono, suavizada
-        float m_Barra = 1f;
         MaterialPropertyBlock m_Mpb;
         Vector3 m_EscalaDeposito;
         Color m_ColorDeposito;
         Coroutine m_Vuelta, m_Salto;
+
+        FantasmaCapturable m_Enganchado;
+        float m_Motor, m_Visibilidad, m_Barra = 1f;
+        bool m_MotorEncendido;
+
+        // peso
+        Transform m_Pivote;
+        Vector3 m_PosPivote;
+        Quaternion m_RotSuave;
+        float m_ArrastreArma, m_Retroceso;
+        Vector3 m_PosManoAnterior;
+        bool m_HayPosAnterior;
+
+        // efectos
+        LineRenderer m_Cuerda;
+        const int k_PuntosCuerda = 28;
+        readonly Vector3[] m_PuntosCuerda = new Vector3[k_PuntosCuerda];
+        ParticleSystem m_Particulas;
+        ParticleSystem.Particle[] m_BufferParticulas;
+        float m_AcumEmision;
+        SonidoMotor m_Sonido;
+        TextMeshPro m_TextoCombo;
+        int m_ComboMostrado;
+        float m_SaltoCombo;
+        Coroutine m_Tiempo;
+        float m_DestelloCuerda;
 
         void Awake()
         {
@@ -68,10 +135,19 @@ namespace PickABoo.Captura
             m_Agarre.selectExited.AddListener(AlSoltar);
             m_PosReposo = transform.position;
             m_RotReposo = transform.rotation;
+            m_RotSuave = transform.rotation;
             m_Mpb = new MaterialPropertyBlock();
             if (deposito) m_EscalaDeposito = deposito.localScale;
             if (depositoRenderer && depositoRenderer.sharedMaterial && depositoRenderer.sharedMaterial.HasProperty("_BaseColor"))
                 m_ColorDeposito = depositoRenderer.sharedMaterial.GetColor("_BaseColor");
+
+            if (fuente) TextoFlotante.Fuente = fuente;
+            IndicadoresFantasma.MaterialBrillo = materialCuerda;
+            CrearPivote();
+            CrearTextoCombo();
+            CrearCuerda();
+            CrearParticulas();
+            CrearSonido();
             AjustarCono();
             PintarCono(0f);
             PintarBarra(1f);
@@ -79,11 +155,18 @@ namespace PickABoo.Captura
 
         void OnDestroy() => SoltarGatillo();
 
+        void OnDisable()
+        {
+            if (m_Tiempo != null) { StopCoroutine(m_Tiempo); m_Tiempo = null; }
+            Time.timeScale = 1f;
+        }
+
+        // ---------------------------------------------------------------- coger y soltar
+
         void AlCoger(SelectEnterEventArgs a)
         {
             m_Mano = a.interactorObject;
             if (m_Vuelta != null) { StopCoroutine(m_Vuelta); m_Vuelta = null; }
-            // qué mano la coge: la del ManoMando del mando, o por el nombre si no lo hay
             var t = m_Mano.transform;
             var mano = t.GetComponentInParent<ManoMando>();
             bool derecha = mano != null ? mano.derecha : !t.name.ToLowerInvariant().Contains("left");
@@ -91,6 +174,8 @@ namespace PickABoo.Captura
             m_Gatillo = new InputAction("GatilloBoocatcher", InputActionType.Value,
                 "<XRController>{" + (derecha ? "RightHand" : "LeftHand") + "}/{Trigger}");
             m_Gatillo.Enable();
+            m_RotSuave = transform.rotation;
+            m_HayPosAnterior = false;
             VibracionMando.Pulso(m_Mano, 0.35f, 0.06f);
         }
 
@@ -110,30 +195,76 @@ namespace PickABoo.Captura
             m_Gatillo = null;
         }
 
+        // ---------------------------------------------------------------- cada frame
+
         void Update()
         {
+            float dt = Time.deltaTime;
+            MedirMano(Time.unscaledDeltaTime);
+
             float gatillo = m_Gatillo != null ? m_Gatillo.ReadValue<float>() : 0f;
-            float fuerza = gatillo < zonaMuerta ? 0f : Mathf.InverseLerp(zonaMuerta, 1f, gatillo);
+            float pedido = gatillo < zonaMuerta ? 0f : Mathf.InverseLerp(zonaMuerta, 1f, gatillo);
+            // el motor tarda en coger fuerza y se para antes
+            m_Motor = Mathf.MoveTowards(m_Motor, pedido, dt / Mathf.Max(0.01f, pedido > m_Motor ? arranqueMotor : paradaMotor));
+            if (!m_MotorEncendido && m_Motor > 0.05f) { m_MotorEncendido = true; m_Retroceso = 1f; VibracionMando.Pulso(m_Mano, 0.4f, 0.07f); }
+            else if (m_MotorEncendido && m_Motor < 0.02f) m_MotorEncendido = false;
+
+            if (m_Enganchado != null && m_Enganchado.EstadoActual != FantasmaCapturable.Estado.Libre
+                                     && m_Enganchado.EstadoActual != FantasmaCapturable.Estado.Atrapado) m_Enganchado = null;
 
             FantasmaCapturable objetivo = null;
             float centrado = 0f;
-            if (fuerza > 0f && boquilla != null) objetivo = Buscar(out centrado);
+            if (m_Motor > 0.02f && boquilla != null)
+            {
+                if (m_Enganchado != null)
+                {
+                    float ang = Vector3.Angle(boquilla.forward, m_Enganchado.transform.position - boquilla.position);
+                    if (ang < anguloMaxEnganchado) { objetivo = m_Enganchado; centrado = 1f - ang / anguloMaxEnganchado; }
+                }
+                else objetivo = Buscar(out centrado);
+            }
 
             if (objetivo != null)
             {
-                objetivo.Succionar(this, boquilla, fuerza * Mathf.Lerp(0.35f, 1f, centrado));
-                m_Barra = objetivo.Resistencia01;
-                VibracionMando.Continuo(m_Mano, fuerza * vibracionAspirando + (1f - objetivo.Resistencia01) * 0.35f);
-            }
-            else
-            {
-                m_Barra = Mathf.MoveTowards(m_Barra, 1f, Time.deltaTime * 2f);
-                if (fuerza > 0f) VibracionMando.Continuo(m_Mano, fuerza * vibracionVacio);
+                objetivo.Succionar(this, boquilla, m_Motor * Mathf.Lerp(0.35f, 1f, centrado));
+                m_Enganchado = objetivo;
             }
 
-            m_Visibilidad = Mathf.Lerp(m_Visibilidad, fuerza, 1f - Mathf.Exp(-12f * Time.deltaTime));
-            PintarCono(m_Visibilidad * (objetivo != null ? 1.4f : 1f));
+            // vibración
+            if (m_Enganchado != null && m_Motor > 0.02f)
+            {
+                var f = m_Enganchado;
+                float amp = m_Motor * vibracionMotor + f.Tension01 * vibracionTension + (1f - f.Resistencia01) * 0.15f;
+                if (f.Tirando) amp = Mathf.Max(amp, vibracionTiron * (1f - f.ProgresoContra * 0.6f) * (0.6f + 0.4f * Mathf.PerlinNoise(Time.time * 20f, 0.3f)));
+                VibracionMando.Continuo(m_Mano, amp);
+            }
+            else if (m_Motor > 0.02f) VibracionMando.Continuo(m_Mano, m_Motor * vibracionMotor);
+
+            // aspecto
+            m_Barra = m_Enganchado != null ? m_Enganchado.Resistencia01 : Mathf.MoveTowards(m_Barra, 1f, dt * 2f);
+            m_Visibilidad = Mathf.Lerp(m_Visibilidad, m_Enganchado == null ? m_Motor : 0f, 1f - Mathf.Exp(-12f * dt));
+            PintarCono(m_Visibilidad);
             PintarBarra(m_Barra);
+            ActualizarCuerda();
+            ActualizarParticulas(dt);
+            ActualizarCombo();
+            if (m_Sonido)
+            {
+                m_Sonido.Motor = m_Motor;
+                m_Sonido.Tension = m_Enganchado != null ? Mathf.Max(m_Enganchado.Tension01, m_Enganchado.Tirando ? 0.5f * (1f - m_Enganchado.ProgresoContra) : 0f) : 0f;
+            }
+        }
+
+        void LateUpdate() => ActualizarPeso(Time.deltaTime);
+
+        void MedirMano(float dt)
+        {
+            if (m_Mano == null) { VelocidadMano = Vector3.zero; m_HayPosAnterior = false; return; }
+            Vector3 p = transform.position;
+            if (m_HayPosAnterior && dt > 0f)
+                VelocidadMano = Vector3.Lerp(VelocidadMano, (p - m_PosManoAnterior) / dt, 1f - Mathf.Exp(-25f * dt));
+            m_PosManoAnterior = p;
+            m_HayPosAnterior = true;
         }
 
         /// <summary>El fantasma más centrado dentro del cono y sin nada en medio.</summary>
@@ -151,7 +282,6 @@ namespace PickABoo.Captura
                 float dist = d.magnitude;
                 if (dist > alcance || dist < 0.01f) continue;
                 float angulo = Vector3.Angle(eje, d);
-                // el fantasma tiene tamaño: se le da algo de margen al ángulo cuando está cerca
                 float margen = Mathf.Rad2Deg * Mathf.Atan2(f.transform.lossyScale.y * 0.25f, dist);
                 if (angulo > anguloCono + margen) continue;
                 if (Tapado(origen, d / dist, dist - 0.2f)) continue;
@@ -178,11 +308,217 @@ namespace PickABoo.Captura
             return false;
         }
 
+        // ---------------------------------------------------------------- peso
+
+        void CrearPivote()
+        {
+            var agarre = m_Agarre.attachTransform != null ? m_Agarre.attachTransform : transform;
+            m_Pivote = new GameObject("Pivote").transform;
+            m_Pivote.SetParent(transform, false);
+            m_Pivote.localPosition = transform.InverseTransformPoint(agarre.position);
+            m_Pivote.localRotation = Quaternion.identity;
+            var hijos = new List<Transform>();
+            foreach (Transform c in transform) if (c != m_Pivote && c != agarre) hijos.Add(c);
+            foreach (var c in hijos) c.SetParent(m_Pivote, true);
+            m_Pivote.localScale = Vector3.one * escalaVisual;
+            m_PosPivote = m_Pivote.localPosition;
+        }
+
+        void ActualizarPeso(float dt)
+        {
+            if (m_Pivote == null) return;
+            if (m_Mano == null)
+            {
+                m_RotSuave = transform.rotation;
+                m_ArrastreArma = 0f;
+                m_Pivote.localRotation = Quaternion.Slerp(m_Pivote.localRotation, Quaternion.identity, 1f - Mathf.Exp(-10f * dt));
+                m_Pivote.localPosition = m_PosPivote;
+                return;
+            }
+
+            // inercia: el aparato sigue el giro de la mano con retraso
+            float rigidez = Mathf.Lerp(rigidezReposo, rigidezAspirando, m_Motor);
+            m_RotSuave = Quaternion.Slerp(m_RotSuave, transform.rotation, 1f - Mathf.Exp(-rigidez * dt));
+            if (Quaternion.Angle(m_RotSuave, transform.rotation) > inerciaMaxima)
+                m_RotSuave = Quaternion.RotateTowards(transform.rotation, m_RotSuave, inerciaMaxima);
+            Quaternion mundo = m_RotSuave;
+
+            // el fantasma tira del aparato hacia donde se escapa
+            var f = m_Enganchado;
+            float objetivo = f != null && f.Tirando && m_Motor > 0.02f ? 1f - f.ProgresoContra : 0f;
+            m_ArrastreArma = Mathf.Lerp(m_ArrastreArma, objetivo, 1f - Mathf.Exp(-(objetivo > m_ArrastreArma ? 14f : 6f) * dt));
+            if (f != null && m_ArrastreArma > 0.001f && f.perfil != null)
+            {
+                // la boquilla se va hacia donde tira (de lado) y cabecea hacia abajo, como si te la arrancara
+                Vector3 adelante = mundo * Vector3.forward;
+                Vector3 lateral = f.DireccionTiron - Vector3.Project(f.DireccionTiron, adelante);
+                Vector3 eje = Vector3.Cross(adelante, lateral);
+                float g = m_ArrastreArma * f.perfil.fuerzaSobreArma;
+                if (eje.sqrMagnitude > 0.0001f) mundo = Quaternion.AngleAxis(g * Mathf.Clamp01(lateral.magnitude * 2f), eje.normalized) * mundo;
+                mundo = Quaternion.AngleAxis(g * 0.7f, mundo * Vector3.right) * mundo;
+            }
+
+            // retroceso al arrancar (la boquilla sube y el aparato va hacia atrás) y temblor del motor
+            m_Retroceso = Mathf.MoveTowards(m_Retroceso, 0f, dt * 4f);
+            float rec = m_Retroceso * m_Retroceso;
+            float t = Time.time;
+            float temblor = temblorMotor * m_Motor * (1f + (f != null ? f.Tension01 * 2f : 0f));
+            mundo *= Quaternion.Euler(-retroceso * rec + (Mathf.PerlinNoise(t * 37f, 0f) - 0.5f) * 2f * temblor,
+                                      (Mathf.PerlinNoise(0f, t * 37f) - 0.5f) * 2f * temblor, 0f);
+
+            m_Pivote.localRotation = Quaternion.Inverse(transform.rotation) * mundo;
+            m_Pivote.localPosition = m_PosPivote + new Vector3(0f, 0f, -0.02f * rec + 0.035f * m_ArrastreArma);
+        }
+
+        // ---------------------------------------------------------------- cuerda y partículas
+
+        void CrearCuerda()
+        {
+            var go = new GameObject("CuerdaSuccion");
+            go.transform.SetParent(transform, false);
+            m_Cuerda = go.AddComponent<LineRenderer>();
+            m_Cuerda.useWorldSpace = true;
+            m_Cuerda.positionCount = k_PuntosCuerda;
+            m_Cuerda.sharedMaterial = materialCuerda;
+            m_Cuerda.textureMode = LineTextureMode.Tile;
+            m_Cuerda.widthCurve = new AnimationCurve(new Keyframe(0f, 0.035f), new Keyframe(0.5f, 0.06f), new Keyframe(1f, 0.11f));
+            m_Cuerda.numCapVertices = 4;
+            m_Cuerda.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            m_Cuerda.receiveShadows = false;
+            m_Cuerda.enabled = false;
+        }
+
+        void ActualizarCuerda()
+        {
+            var f = m_Enganchado;
+            if (m_Cuerda == null) return;
+            if (f == null || boquilla == null || materialCuerda == null || m_Motor < 0.02f) { m_Cuerda.enabled = false; return; }
+            m_Cuerda.enabled = true;
+
+            Vector3 a = boquilla.position, b = f.transform.position;
+            Vector3 ab = b - a;
+            float largo = ab.magnitude;
+            if (largo < 0.001f) return;
+            Vector3 dir = ab / largo;
+            // se curva hacia donde tira el fantasma; si no, cuelga un poco
+            Vector3 curva = f.Tirando ? f.DireccionTiron * largo * 0.3f * (1f - f.ProgresoContra) : Vector3.down * largo * 0.06f;
+            Vector3 control = a + ab * 0.5f + curva;
+            Vector3 p1 = Vector3.Cross(dir, Vector3.up);
+            p1 = p1.sqrMagnitude > 0.0001f ? p1.normalized : Vector3.right;
+            Vector3 p2 = Vector3.Cross(dir, p1);
+            float amp = 0.015f + 0.07f * f.Tension01 + (f.Tirando ? 0.03f : 0f);
+            float t = Time.time;
+            for (int i = 0; i < k_PuntosCuerda; i++)
+            {
+                float u = i / (k_PuntosCuerda - 1f);
+                float iu = 1f - u;
+                Vector3 p = iu * iu * a + 2f * iu * u * control + u * u * b;
+                float envolvente = Mathf.Sin(u * Mathf.PI);
+                p += (p1 * Mathf.Sin(u * 15f - t * 22f) + p2 * Mathf.Cos(u * 11f - t * 17f)) * amp * envolvente;
+                m_PuntosCuerda[i] = p;
+            }
+            m_Cuerda.SetPositions(m_PuntosCuerda);
+
+            m_DestelloCuerda = Mathf.MoveTowards(m_DestelloCuerda, 0f, Time.unscaledDeltaTime * 4f);
+            Color c = f.EnRemate || f.TironDeRemate ? colorCuerdaRemate : Color.Lerp(colorCuerda, colorCuerdaTensa, f.Tension01);
+            if (f.Avisando) c = Color.Lerp(c, Color.white, 0.5f + 0.5f * Mathf.Sin(Time.time * 40f));
+            c = Color.Lerp(c, Color.white, m_DestelloCuerda);
+            c.a *= Mathf.Lerp(0.5f, 1f, m_Motor);
+            m_Cuerda.startColor = c;
+            m_Cuerda.endColor = c * new Color(1f, 1f, 1f, 0.6f);
+            m_Cuerda.widthMultiplier = Mathf.Lerp(1f, 0.55f, f.Tension01);   // más fina cuanto más tensa
+        }
+
+        void CrearParticulas()
+        {
+            if (materialCuerda == null) return;
+            var go = new GameObject("ParticulasSuccion");
+            go.transform.SetParent(transform, false);
+            m_Particulas = go.AddComponent<ParticleSystem>();
+            m_Particulas.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = m_Particulas.main;
+            main.playOnAwake = false;
+            main.loop = true;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = 1.6f;
+            main.startSpeed = 0f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.025f, 0.07f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.6f, 1f, 0.9f, 0.9f), new Color(1f, 1f, 1f, 0.8f));
+            main.maxParticles = 400;
+            var emision = m_Particulas.emission;
+            emision.enabled = false;
+            var forma = m_Particulas.shape;
+            forma.enabled = false;
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = materialCuerda;
+            r.renderMode = ParticleSystemRenderMode.Billboard;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            m_BufferParticulas = new ParticleSystem.Particle[main.maxParticles];
+            m_Particulas.Play();
+        }
+
+        void ActualizarParticulas(float dt)
+        {
+            if (m_Particulas == null || boquilla == null) return;
+            var f = m_Enganchado;
+            if (f != null && m_Motor > 0.05f)
+            {
+                // trozos de ectoplasma que se arrancan del fantasma: más cuanto más se aspira y menos resistencia le queda
+                m_AcumEmision += (15f + 70f * m_Motor * (1.3f - f.Resistencia01)) * dt;
+                int n = (int)m_AcumEmision;
+                m_AcumEmision -= n;
+                for (int i = 0; i < n; i++) EmitirEn(f.transform.position, f.transform.lossyScale.y * 0.3f, 0.3f);
+            }
+
+            int cuantas = m_Particulas.GetParticles(m_BufferParticulas);
+            if (cuantas == 0) return;
+            Vector3 destino = boquilla.position;
+            Vector3 eje = boquilla.forward;
+            float rapidez = 1.2f + 3.5f * m_Motor;
+            float k = 1f - Mathf.Exp(-7f * dt);
+            for (int i = 0; i < cuantas; i++)
+            {
+                var p = m_BufferParticulas[i];
+                Vector3 d = destino - p.position;
+                float dist = d.magnitude;
+                if (dist < 0.05f) { p.remainingLifetime = 0f; m_BufferParticulas[i] = p; continue; }
+                Vector3 dirP = d / dist;
+                Vector3 giro = Vector3.Cross(dirP, eje);
+                Vector3 objetivo = dirP * rapidez + giro * 1.2f * Mathf.Clamp01(dist);   // espiral hacia la boquilla
+                p.velocity = Vector3.Lerp(p.velocity, objetivo, k);
+                if (dist < 0.25f) p.startSize *= 0.92f;                                  // se encogen al entrar
+                m_BufferParticulas[i] = p;
+            }
+            m_Particulas.SetParticles(m_BufferParticulas, cuantas);
+        }
+
+        void EmitirEn(Vector3 centro, float radio, float velocidad)
+        {
+            var ep = new ParticleSystem.EmitParams
+            {
+                position = centro + Random.insideUnitSphere * radio,
+                velocity = Random.insideUnitSphere * velocidad,
+                applyShapeToPosition = false
+            };
+            m_Particulas.Emit(ep, 1);
+        }
+
+        void CrearSonido()
+        {
+            var go = new GameObject("SonidoMotor");
+            go.transform.SetParent(boquilla != null ? boquilla : transform, false);
+            go.AddComponent<AudioSource>();
+            m_Sonido = go.AddComponent<SonidoMotor>();
+        }
+
+        // ---------------------------------------------------------------- cono y barra
+
         void AjustarCono()
         {
             if (cono == null) return;
-            float r = Mathf.Tan(anguloCono * Mathf.Deg2Rad) * alcance;
-            cono.localScale = new Vector3(r, r, alcance);
+            float escala = cono.parent != null ? Mathf.Max(0.0001f, cono.parent.lossyScale.x) : 1f;
+            float r = Mathf.Tan(anguloCono * Mathf.Deg2Rad) * alcance / escala;
+            cono.localScale = new Vector3(r, r, alcance / escala);
         }
 
         void OnValidate() => AjustarCono();
@@ -207,26 +543,136 @@ namespace PickABoo.Captura
             var p = barraRelleno.localPosition; p.x = -anchoBarra * (1f - valor) * 0.5f; barraRelleno.localPosition = p;
         }
 
-        // ---------- avisos del fantasma ----------
+        // ---------------------------------------------------------------- avisos del fantasma
 
-        public void FantasmaCapturado(FantasmaCapturable f)
+        public void AvisoTiron(FantasmaCapturable f)
+        {
+            StartCoroutine(DobleToque(f.TironDeRemate ? 0.6f : 0.4f));
+        }
+
+        IEnumerator DobleToque(float amp)
+        {
+            VibracionMando.Pulso(m_Mano, amp, 0.04f);
+            yield return new WaitForSecondsRealtime(0.09f);
+            VibracionMando.Pulso(m_Mano, amp, 0.04f);
+        }
+
+        /// <summary>Cada ~3 cm que jalas durante un tirón: clic de carraca que sube de tono.</summary>
+        public void ClicProgreso(FantasmaCapturable f, float progreso)
+        {
+            VibracionMando.Pulso(m_Mano, vibracionClic + 0.4f * progreso, 0.015f);
+            if (m_Sonido) m_Sonido.Tic(progreso);
+            if (m_Particulas) for (int i = 0; i < 3; i++) EmitirEn(f.transform.position, f.transform.lossyScale.y * 0.3f, 0.8f);
+        }
+
+        public void TironGanado(FantasmaCapturable f, bool perfecto, bool remate)
+        {
+            VibracionMando.Pulso(m_Mano, vibracionGanar, perfecto ? 0.16f : 0.12f);
+            m_Retroceso = 0.8f;
+            m_DestelloCuerda = 1f;
+            if (m_Sonido) m_Sonido.Clac();
+            if (m_Particulas) for (int i = 0; i < (perfecto ? 45 : 25); i++) EmitirEn(f.transform.position, f.transform.lossyScale.y * 0.35f, perfecto ? 2.2f : 1.5f);
+            Vector3 sobre = f.transform.position + Vector3.up * (f.perfil ? f.perfil.altura : 0.7f) * 0.7f;
+            if (perfecto && !remate)
+                TextoFlotante.Lanzar(sobre, f.Combo >= 2 ? $"¡PERFECTO! x{f.Combo}" : "¡PERFECTO!", new Color(1f, 0.85f, 0.2f), 1.8f);
+            else if (!remate)
+                TextoFlotante.Lanzar(sobre, "¡BIEN!", new Color(0.6f, 1f, 0.9f), 1.4f, 0.7f);
+            if (!remate && congelado > 0f) CambiarTiempo(0.02f, congelado);
+            Debug.Log($"[Boocatcher] Tirón ganado{(perfecto ? " PERFECTO" : "")}{(remate ? " (remate)" : "")}. Resistencia de {Nombre(f)}: {f.Resistencia01:P0}, combo {f.Combo}");
+        }
+
+        public void TironPerdido(FantasmaCapturable f)
+        {
+            VibracionMando.Pulso(m_Mano, 0.5f, 0.15f);
+            Debug.Log($"[Boocatcher] Tirón perdido. Tensión: {f.Tension01:P0}");
+        }
+
+        public void FantasmaCapturado(FantasmaCapturable f, bool remate)
         {
             Capturados++;
-            VibracionMando.Pulso(m_Mano, vibracionCaptura, 0.15f);
+            m_Enganchado = null;
+            VibracionMando.Pulso(m_Mano, vibracionCaptura, remate ? 0.3f : 0.15f);
+            if (m_Sonido) m_Sonido.Pop(remate);
+            if (m_Particulas) for (int i = 0; i < (remate ? 90 : 40); i++) EmitirEn(f.transform.position, f.transform.lossyScale.y * 0.3f, remate ? 3f : 2f);
+            if (remate)
+            {
+                Vector3 sobre = f.transform.position + Vector3.up * (f.perfil ? f.perfil.altura : 0.7f) * 0.7f;
+                string texto = f.ComboMaximo >= 2 ? $"¡ATRAPADO!\ncombo x{f.ComboMaximo}" : "¡ATRAPADO!";
+                TextoFlotante.Lanzar(sobre, texto, new Color(1f, 0.8f, 0.25f), 2f, 1.4f, 0.4f);
+                if (camaraLenta > 0f) CambiarTiempo(velocidadCamaraLenta, camaraLenta);
+            }
             if (m_Salto != null) StopCoroutine(m_Salto);
             m_Salto = StartCoroutine(SaltoDeposito());
-            Debug.Log($"[Boocatcher] ¡Capturado {(f.perfil ? f.perfil.nombre : f.name)}! Total: {Capturados}");
+            Debug.Log($"[Boocatcher] ¡Capturado {Nombre(f)}! Combo máximo {f.ComboMaximo}. Total: {Capturados}");
         }
 
-        public void FantasmaEscapado(FantasmaCapturable f)
+        public void FantasmaEscapado(FantasmaCapturable f, bool cuerdaRota)
         {
-            VibracionMando.Pulso(m_Mano, 0.2f, 0.05f);
-            Debug.Log($"[Boocatcher] Se escapó {(f.perfil ? f.perfil.nombre : f.name)}");
+            if (m_Enganchado == f) m_Enganchado = null;
+            if (cuerdaRota)
+            {
+                VibracionMando.Pulso(m_Mano, 0.85f, 0.25f);
+                m_Retroceso = 1f;
+                if (m_Sonido) m_Sonido.Rotura();
+                TextoFlotante.Lanzar(f.transform.position + Vector3.up * 0.3f, "¡SE SOLTÓ!", new Color(1f, 0.35f, 0.3f), 1.6f, 1f);
+            }
+            else VibracionMando.Pulso(m_Mano, 0.2f, 0.05f);
+            Debug.Log($"[Boocatcher] Se escapó {Nombre(f)}{(cuerdaRota ? " (cuerda rota)" : "")}");
         }
+
+        // ---------------------------------------------------------------- congelado y cámara lenta
+
+        void CambiarTiempo(float escala, float duracionReal)
+        {
+            if (m_Tiempo != null) StopCoroutine(m_Tiempo);
+            m_Tiempo = StartCoroutine(Tiempo(escala, duracionReal));
+        }
+
+        IEnumerator Tiempo(float escala, float duracionReal)
+        {
+            Time.timeScale = escala;
+            yield return new WaitForSecondsRealtime(duracionReal);
+            // vuelve a la velocidad normal en un instante, no de golpe
+            for (float t = 0; t < 0.08f; t += Time.unscaledDeltaTime)
+            {
+                Time.timeScale = Mathf.Lerp(escala, 1f, t / 0.08f);
+                yield return null;
+            }
+            Time.timeScale = 1f;
+            m_Tiempo = null;
+        }
+
+        // ---------------------------------------------------------------- combo en el arma
+
+        void CrearTextoCombo()
+        {
+            var padre = barraRelleno != null && barraRelleno.parent != null ? barraRelleno.parent : m_Pivote;
+            m_TextoCombo = TextoFlotante.CrearTexto("Combo", padre, 0.35f, new Color(1f, 0.85f, 0.2f));
+            m_TextoCombo.transform.localPosition = new Vector3(0f, 0.03f, 0f);
+            m_TextoCombo.transform.localRotation = Quaternion.identity;
+            m_TextoCombo.gameObject.SetActive(false);
+        }
+
+        void ActualizarCombo()
+        {
+            if (m_TextoCombo == null) return;
+            int combo = m_Enganchado != null ? m_Enganchado.Combo : 0;
+            if (combo != m_ComboMostrado)
+            {
+                if (combo > m_ComboMostrado) m_SaltoCombo = 1f;
+                m_ComboMostrado = combo;
+                m_TextoCombo.text = "x" + combo;
+            }
+            m_TextoCombo.gameObject.SetActive(combo >= 2);
+            m_SaltoCombo = Mathf.MoveTowards(m_SaltoCombo, 0f, Time.unscaledDeltaTime * 4f);
+            m_TextoCombo.transform.localScale = Vector3.one * (1f + 0.6f * m_SaltoCombo);
+        }
+
+        static string Nombre(FantasmaCapturable f) => f.perfil ? f.perfil.nombre : f.name;
 
         IEnumerator SaltoDeposito()
         {
-            yield return new WaitForSeconds(0.28f);   // cuando el fantasma termina de entrar
+            yield return new WaitForSeconds(0.3f);   // cuando el fantasma termina de entrar
             VibracionMando.Pulso(m_Mano, 0.4f, 0.05f);
             const float dur = 0.35f;
             for (float t = 0; t < dur; t += Time.deltaTime)
