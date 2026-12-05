@@ -481,7 +481,14 @@ namespace PickABoo.Captura
 
         void LimitarAncla()
         {
-            if (LimitesZona is Bounds b) m_Ancla = b.ClosestPoint(m_Ancla);
+            if (LimitesZona is Bounds b)
+            {
+                m_Ancla = b.ClosestPoint(m_Ancla);
+                // en altura cuenta su tamaño, y arriba deja hueco para los textos ("!", "¡TIRA!")
+                float medio = perfil != null ? perfil.altura * 0.5f : 0.35f;
+                float bajo = b.min.y + medio, alto = Mathf.Max(bajo, b.max.y - medio - 0.35f);
+                m_Ancla.y = Mathf.Clamp(m_Ancla.y, bajo, alto);
+            }
             // nunca pegado a la boquilla (si te acercas con el arma, se aparta)
             if (m_Boquilla != null)
             {

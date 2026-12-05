@@ -33,7 +33,8 @@ namespace PickABoo.Captura
             m_Panel = GetComponent<PanelAjustes>();
             if (!m_Panel) m_Panel = gameObject.AddComponent<PanelAjustes>();
             // los fantasmas no salen de la sala al dar tirones (alto: de 0,5 a 2,3 m)
-            FantasmaCapturable.LimitesZona = new Bounds(new Vector3(centroSala.x, 1.4f, centroSala.z), new Vector3(tamanoSala.x, 1.8f, tamanoSala.y));
+            // en altura: de 0,5 a 2,15 m (techo de la sala a 2,3)
+            FantasmaCapturable.LimitesZona = new Bounds(new Vector3(centroSala.x, 1.325f, centroSala.z), new Vector3(tamanoSala.x, 1.65f, tamanoSala.y));
         }
 
         void OnDestroy() => FantasmaCapturable.LimitesZona = null;
@@ -80,6 +81,9 @@ namespace PickABoo.Captura
             pos.x = Mathf.Clamp(pos.x, centroSala.x - tamanoSala.x * 0.5f, centroSala.x + tamanoSala.x * 0.5f);
             pos.z = Mathf.Clamp(pos.z, centroSala.z - tamanoSala.y * 0.5f, centroSala.z + tamanoSala.y * 0.5f);
             pos.y = Mathf.Max(0.6f, cam.position.y + Random.Range(-0.35f, 0.15f));
+            var perfilSale = PerfilActual;
+            float medio = perfilSale ? perfilSale.altura * 0.5f : 0.35f;
+            pos.y = Mathf.Clamp(pos.y, 0.5f + medio, Mathf.Max(0.5f + medio, 2.15f - medio - 0.35f));   // que no salga pegado al techo
 
             var go = Instantiate(prefabFantasma, pos, Quaternion.identity);
             m_Actual = go.GetComponent<FantasmaCapturable>();

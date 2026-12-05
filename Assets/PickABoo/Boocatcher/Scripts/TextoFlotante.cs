@@ -37,11 +37,25 @@ namespace PickABoo.Captura
             m.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(0.03f, 0.01f, 0.08f, 0.85f));
             m.SetFloat(ShaderUtilities.ID_UnderlayDilate, 0.9f);
             m.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.6f);
+            // siempre por encima: ni el techo, ni las paredes, ni el propio fantasma lo tapan
+            m.SetFloat("unity_GUIZTestMode", (float)UnityEngine.Rendering.CompareFunction.Always);
+            m.renderQueue = 4000;
             return t;
+        }
+
+        /// <summary>Altura máxima a la que puede ir un texto encima de 'punto' sin meterse en el techo (infinito si no hay techo).</summary>
+        public static float Techo(Vector3 punto, float margen = 0.12f)
+        {
+            if (Physics.Raycast(punto, Vector3.up, out var hit, 3f, ~0, QueryTriggerInteraction.Ignore))
+                return hit.point.y - margen;
+            return float.PositiveInfinity;
         }
 
         public static void Lanzar(Vector3 posicion, string texto, Color color, float tamano = 3f, float duracion = 0.9f, float subida = 0.3f)
         {
+            // que el texto (con lo que sube) no acabe dentro del techo: tamaño 1 ≈ 10 cm de alto
+            float tope = Techo(posicion) - tamano * 0.06f - subida;
+            if (posicion.y > tope) posicion.y = tope;
             var t = CrearTexto("Texto_" + texto, null, tamano, color);
             t.text = texto;
             t.transform.position = posicion;

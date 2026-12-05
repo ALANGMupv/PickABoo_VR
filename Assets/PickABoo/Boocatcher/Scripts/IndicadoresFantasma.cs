@@ -112,6 +112,14 @@ namespace PickABoo.Captura
             Vector3 haciaJugador = m_Camara ? (m_Camara.position - cabeza) : Vector3.zero;
             haciaJugador = haciaJugador.sqrMagnitude > 0.0001f ? haciaJugador.normalized * 0.3f : Vector3.zero;
             Vector3 baseTextos = cabeza + haciaJugador + Vector3.up * 0.12f;
+            // bajo el techo: si no caben encima de la cabeza, bajan y se adelantan hacia el jugador (delante de la cara)
+            float tope = TextoFlotante.Techo(cabeza) - 0.5f;   // lo que ocupan "!" + "¡TIRA!" por encima de la base
+            if (baseTextos.y > tope)
+            {
+                float bajar = baseTextos.y - tope;
+                baseTextos.y = tope;
+                if (haciaJugador.sqrMagnitude > 0f) baseTextos += haciaJugador.normalized * Mathf.Min(0.25f, bajar);
+            }
 
             // "!" mientras avisa y tira (naranja al tirar, se apaga según le vas ganando)
             bool aviso = m_F.Avisando, tirando = m_F.Tirando;
