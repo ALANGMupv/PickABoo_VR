@@ -91,6 +91,10 @@ namespace PickABoo.Captura
         Boocatcher m_Captor;
         Transform m_Camara;
         float m_EscalaBase = 1f;
+        // lo que se ve sigue al ancla con un muelle: se pasa de largo y rebota (latigazo)
+        Vector3 m_PosVisual, m_VelVisual;
+        bool m_VisualListo;
+        SonidoFantasma m_Voz;
 
         void OnEnable() => Activos.Add(this);
         void OnDisable() => Activos.Remove(this);
@@ -108,6 +112,10 @@ namespace PickABoo.Captura
                 Tintar(perfil.color);
             }
             if (!GetComponent<IndicadoresFantasma>()) gameObject.AddComponent<IndicadoresFantasma>();
+            m_Voz = GetComponent<SonidoFantasma>();
+            if (!m_Voz) m_Voz = gameObject.AddComponent<SonidoFantasma>();
+            // los grandes, más graves
+            if (perfil != null) m_Voz.tono = Mathf.Lerp(1.35f, 0.75f, Mathf.InverseLerp(0.55f, 1.1f, perfil.altura));
         }
 
         void Tintar(Color c)
@@ -206,11 +214,16 @@ namespace PickABoo.Captura
                         m_MetrosProximoClic = k_MetrosPorClic;
                         CambiarFase(FaseTiron.Aviso);
                         m_Captor?.AvisoTiron(this);
+                        if (m_Voz && (TironEpico || TironDeRemate)) m_Voz.Chillido(true);
                     }
                     break;
 
                 case FaseTiron.Aviso:
-                    if (m_TFase >= perfil.avisoTiron * (TironEpico ? 1.4f : 1f)) CambiarFase(FaseTiron.Tirando);
+                    if (m_TFase >= DuracionAviso)
+                    {
+                        CambiarFase(FaseTiron.Tirando);
+                        m_VelVisual += m_DirTiron * (TironEpico ? 5.5f : 4f);   // sale disparado tras coger carrerilla
+                    }
                     break;
 
                 case FaseTiron.Tirando:
@@ -258,6 +271,11 @@ namespace PickABoo.Captura
 
         void CambiarFase(FaseTiron f) { m_Fase = f; m_TFase = 0f; }
 
+        float DuracionAviso => perfil.avisoTiron * (TironEpico ? 1.4f : 1f);
+
+        /// <summary>Final del aviso (0-1): se encoge y se acerca un poco a ti antes de salir disparado.</summary>
+        float Carrerilla => Avisando ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 1f, m_TFase / Mathf.Max(0.01f, DuracionAviso))) : 0f;
+
         void Calmar()
         {
             CambiarFase(FaseTiron.Calma);
@@ -288,6 +306,8 @@ namespace PickABoo.Captura
             Recoger(0.35f * Vector3.Distance(m_Ancla, m_Boquilla.position));   // sale despedido hacia la boquilla
             m_Arrastre = Mathf.Min(perfil.arrastreMaximo, m_Arrastre + 0.2f);
             m_Hinchar = -0.35f;                                                 // aplastado del golpe
+            if (m_Boquilla != null) m_VelVisual += (m_Boquilla.position - transform.position).normalized * (TironEpico ? 8.5f : 6.5f);   // latigazo hacia ti
+            if (m_Voz) m_Voz.Quejido();
             CambiarFase(FaseTiron.Mareado);
         }
 
@@ -365,14 +385,32 @@ namespace PickABoo.Captura
             m_Arrastre = Mathf.Lerp(m_Arrastre, objetivoArrastre, k);
             m_Estiramiento = Mathf.Lerp(m_Estiramiento, objetivoEstirar, k);
 
-            Vector3 pos = reposo;
+            Vector3 objetivo = reposo;
             if (m_Boquilla != null)
             {
-                pos = Vector3.Lerp(reposo, m_Boquilla.position, m_Arrastre);
-                // lo que se ve tampoco se pega: como mucho un 25 % más cerca que el mínimo
-                float minVisual = perfil.distanciaMinima * 0.75f;
+                objetivo = Vector3.Lerp(reposo, m_Boquilla.position, m_Arrastre);
+                // carrerilla: antes de tirar se acerca un poco a ti
+                float carrerilla = Carrerilla;
+                if (carrerilla > 0f) objetivo += (m_Boquilla.position - objetivo).normalized * (TironEpico ? 0.5f : 0.35f) * carrerilla;
+            }
+
+            // muelle poco amortiguado: llega, se pasa un poco y vuelve
+            if (!m_VisualListo) { m_PosVisual = objetivo; m_VelVisual = Vector3.zero; m_VisualListo = true; }
+            const float w = 11f, amort = 0.26f;
+            Vector3 acel = (objetivo - m_PosVisual) * (w * w) - m_VelVisual * (2f * amort * w);
+            m_VelVisual += acel * dt;
+            m_PosVisual += m_VelVisual * dt;
+            Vector3 pos = m_PosVisual;
+            if (m_Boquilla != null)
+            {
+                // lo que se ve tampoco se pega (el latigazo puede pasarse un poco más)
+                float minVisual = perfil.distanciaMinima * 0.5f;
                 Vector3 d = pos - m_Boquilla.position;
-                if (d.magnitude < minVisual && d.sqrMagnitude > 0.000001f) pos = m_Boquilla.position + d.normalized * minVisual;
+                if (d.magnitude < minVisual && d.sqrMagnitude > 0.000001f)
+                {
+                    pos = m_PosVisual = m_Boquilla.position + d.normalized * minVisual;
+                    m_VelVisual = Vector3.Reflect(m_VelVisual, d.normalized) * 0.4f;   // rebota
+                }
             }
             if (succion > 0f || Avisando || Tirando)
             {
@@ -382,7 +420,8 @@ namespace PickABoo.Captura
             transform.position = pos;
 
             // aviso: se hincha; al tirar se inclina; al ganarle queda aplastado
-            m_Hinchar = Mathf.Lerp(m_Hinchar, Avisando ? 0.22f : 0f, 1f - Mathf.Exp(-9f * dt));
+            // aviso: primero se hincha y al final se encoge (carrerilla) para salir disparado
+            m_Hinchar = Mathf.Lerp(m_Hinchar, Avisando ? Mathf.Lerp(0.25f, -0.3f, Carrerilla) : 0f, 1f - Mathf.Exp(-18f * dt));
             m_Inclinar = Mathf.Lerp(m_Inclinar, Tirando ? 1f : 0f, 1f - Mathf.Exp(-8f * dt));
             transform.localScale = Vector3.one * m_EscalaBase * (1f + m_Hinchar);
             Orientar();

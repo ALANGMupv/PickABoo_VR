@@ -118,6 +118,11 @@ namespace PickABoo.Captura
         LineRenderer m_Cuerda;
         const int k_PuntosCuerda = 28;
         readonly Vector3[] m_PuntosCuerda = new Vector3[k_PuntosCuerda];
+        readonly Vector3[] m_Cuerdasim = new Vector3[k_PuntosCuerda];      // simulación (sin la ondulación)
+        readonly Vector3[] m_CuerdaPrev = new Vector3[k_PuntosCuerda];
+        bool m_CuerdaLista;
+        float m_HolguraExtra;
+        float m_Golpecito;
         ParticleSystem m_Particulas;
         ParticleSystem.Particle[] m_BufferParticulas;
         float m_AcumEmision;
@@ -235,7 +240,14 @@ namespace PickABoo.Captura
             {
                 var f = m_Enganchado;
                 float amp = m_Motor * vibracionMotor + f.Tension01 * vibracionTension + (1f - f.Resistencia01) * 0.15f;
-                if (f.Tirando) amp = Mathf.Max(amp, vibracionTiron * (1f - f.ProgresoContra * 0.6f) * (0.6f + 0.4f * Mathf.PerlinNoise(Time.time * 20f, 0.3f)));
+                if (f.Tirando)
+                {
+                    amp = Mathf.Max(amp, vibracionTiron * (1f - f.ProgresoContra * 0.6f) * (0.6f + 0.4f * Mathf.PerlinNoise(Time.time * 20f, 0.3f)));
+                    // cuanto más rápido tiras hacia ti, más fuerte: notas que estás haciendo fuerza
+                    Vector3 eje = (f.transform.position - boquilla.position).normalized;
+                    float fuerza = Mathf.Clamp01(Vector3.Dot(VelocidadMano, -eje) / 1.5f);
+                    amp = Mathf.Max(amp, Mathf.Lerp(0.3f, 1f, fuerza) * fuerza);
+                }
                 VibracionMando.Continuo(m_Mano, amp);
             }
             else if (m_Motor > 0.02f) VibracionMando.Continuo(m_Mano, m_Motor * vibracionMotor);
@@ -360,14 +372,15 @@ namespace PickABoo.Captura
 
             // retroceso al arrancar (la boquilla sube y el aparato va hacia atrás) y temblor del motor
             m_Retroceso = Mathf.MoveTowards(m_Retroceso, 0f, dt * 4f);
+            m_Golpecito = Mathf.MoveTowards(m_Golpecito, 0f, Time.unscaledDeltaTime * 14f);
             float rec = m_Retroceso * m_Retroceso;
             float t = Time.time;
             float temblor = temblorMotor * m_Motor * (1f + (f != null ? f.Tension01 * 2f : 0f));
-            mundo *= Quaternion.Euler(-retroceso * rec + (Mathf.PerlinNoise(t * 37f, 0f) - 0.5f) * 2f * temblor,
+            mundo *= Quaternion.Euler(-retroceso * rec - 1.8f * m_Golpecito + (Mathf.PerlinNoise(t * 37f, 0f) - 0.5f) * 2f * temblor,
                                       (Mathf.PerlinNoise(0f, t * 37f) - 0.5f) * 2f * temblor, 0f);
 
             m_Pivote.localRotation = Quaternion.Inverse(transform.rotation) * mundo;
-            m_Pivote.localPosition = m_PosPivote + new Vector3(0f, 0f, -0.02f * rec + 0.035f * m_ArrastreArma);
+            m_Pivote.localPosition = m_PosPivote + new Vector3(0f, 0f, -0.02f * rec - 0.006f * m_Golpecito + 0.035f * m_ArrastreArma);
         }
 
         // ---------------------------------------------------------------- cuerda y partículas
@@ -392,30 +405,27 @@ namespace PickABoo.Captura
         {
             var f = m_Enganchado;
             if (m_Cuerda == null) return;
-            if (f == null || boquilla == null || materialCuerda == null || m_Motor < 0.02f) { m_Cuerda.enabled = false; return; }
+            if (f == null || boquilla == null || materialCuerda == null || m_Motor < 0.02f) { m_Cuerda.enabled = false; m_CuerdaLista = false; return; }
             m_Cuerda.enabled = true;
 
             Vector3 a = boquilla.position, b = f.transform.position;
             Vector3 ab = b - a;
             float largo = ab.magnitude;
             if (largo < 0.001f) return;
+            SimularCuerda(a, b, f, Time.deltaTime);
+
+            // ondulación de energía por encima de la simulación (más fuerte con tensión)
             Vector3 dir = ab / largo;
-            // se curva hacia donde tira el fantasma; si no, cuelga un poco
-            Vector3 curva = f.Tirando ? f.DireccionTiron * largo * 0.3f * (1f - f.ProgresoContra) : Vector3.down * largo * 0.06f;
-            Vector3 control = a + ab * 0.5f + curva;
             Vector3 p1 = Vector3.Cross(dir, Vector3.up);
             p1 = p1.sqrMagnitude > 0.0001f ? p1.normalized : Vector3.right;
             Vector3 p2 = Vector3.Cross(dir, p1);
-            float amp = 0.015f + 0.07f * f.Tension01 + (f.Tirando ? 0.03f : 0f);
+            float amp = 0.008f + 0.035f * f.Tension01 + (f.Tirando ? 0.015f : 0f);
             float t = Time.time;
             for (int i = 0; i < k_PuntosCuerda; i++)
             {
                 float u = i / (k_PuntosCuerda - 1f);
-                float iu = 1f - u;
-                Vector3 p = iu * iu * a + 2f * iu * u * control + u * u * b;
                 float envolvente = Mathf.Sin(u * Mathf.PI);
-                p += (p1 * Mathf.Sin(u * 15f - t * 22f) + p2 * Mathf.Cos(u * 11f - t * 17f)) * amp * envolvente;
-                m_PuntosCuerda[i] = p;
+                m_PuntosCuerda[i] = m_Cuerdasim[i] + (p1 * Mathf.Sin(u * 15f - t * 22f) + p2 * Mathf.Cos(u * 11f - t * 17f)) * amp * envolvente;
             }
             m_Cuerda.SetPositions(m_PuntosCuerda);
 
@@ -427,6 +437,65 @@ namespace PickABoo.Captura
             m_Cuerda.startColor = c;
             m_Cuerda.endColor = c * new Color(1f, 1f, 1f, 0.6f);
             m_Cuerda.widthMultiplier = Mathf.Lerp(1f, 0.55f, f.Tension01);   // más fina cuanto más tensa
+        }
+
+        /// <summary>
+        /// Cuerda como una goma: puntos con inercia unidos por distancias (verlet). Los extremos van pegados a la boquilla
+        /// y al fantasma; al mover el arma de golpe la cuerda hace ondas, y con holgura extra rebota.
+        /// </summary>
+        void SimularCuerda(Vector3 a, Vector3 b, FantasmaCapturable f, float dt)
+        {
+            int n = k_PuntosCuerda;
+            if (!m_CuerdaLista)
+            {
+                for (int i = 0; i < n; i++) m_Cuerdasim[i] = m_CuerdaPrev[i] = Vector3.Lerp(a, b, i / (n - 1f));
+                m_CuerdaLista = true;
+            }
+            dt = Mathf.Min(dt, 1f / 30f);
+
+            // tensa = recta; en calma o tras ganar un tirón, floja (cuelga y rebota)
+            float tensa = Mathf.Max(f.Tension01, f.Tirando ? 0.8f * (1f - f.ProgresoContra) : 0f);
+            m_HolguraExtra = Mathf.MoveTowards(m_HolguraExtra, 0f, dt * 0.9f);
+            float holgura = Mathf.Lerp(1.015f, 1.0f, tensa) + m_HolguraExtra;
+            float segmento = Vector3.Distance(a, b) * holgura / (n - 1);
+            Vector3 gravedad = Vector3.down * 1.2f * (1f - tensa);
+            Vector3 viento = f.Tirando ? f.DireccionTiron * 6f * (1f - f.ProgresoContra) : Vector3.zero;   // se curva hacia donde tira
+
+            for (int i = 1; i < n - 1; i++)
+            {
+                Vector3 p = m_Cuerdasim[i];
+                Vector3 v = (p - m_CuerdaPrev[i]) * 0.97f;
+                m_CuerdaPrev[i] = p;
+                float u = i / (n - 1f);
+                m_Cuerdasim[i] = p + v + (gravedad + viento * Mathf.Sin(u * Mathf.PI)) * dt * dt;
+            }
+            m_Cuerdasim[0] = m_CuerdaPrev[0] = a;
+            m_Cuerdasim[n - 1] = m_CuerdaPrev[n - 1] = b;
+
+            for (int it = 0; it < 14; it++)
+            {
+                for (int i = 0; i < n - 1; i++)
+                {
+                    Vector3 d = m_Cuerdasim[i + 1] - m_Cuerdasim[i];
+                    float dist = d.magnitude;
+                    if (dist < 0.00001f) continue;
+                    Vector3 corr = d * ((dist - segmento) / dist);
+                    if (i == 0) m_Cuerdasim[i + 1] -= corr;
+                    else if (i + 1 == n - 1) m_Cuerdasim[i] += corr;
+                    else { m_Cuerdasim[i] += corr * 0.5f; m_Cuerdasim[i + 1] -= corr * 0.5f; }
+                }
+            }
+        }
+
+        /// <summary>Sacude la cuerda (la parte central se mueve más).</summary>
+        void ImpulsoCuerda(Vector3 direccion, float velocidad)
+        {
+            if (!m_CuerdaLista) return;
+            for (int i = 1; i < k_PuntosCuerda - 1; i++)
+            {
+                float u = i / (k_PuntosCuerda - 1f);
+                m_CuerdaPrev[i] -= direccion * velocidad * Mathf.Sin(u * Mathf.PI) * Time.deltaTime;
+            }
         }
 
         void CrearParticulas()
@@ -561,6 +630,8 @@ namespace PickABoo.Captura
         public void ClicProgreso(FantasmaCapturable f, float progreso)
         {
             VibracionMando.Pulso(m_Mano, vibracionClic + 0.4f * progreso, 0.015f);
+            m_Golpecito = 1f;
+            ImpulsoCuerda(Vector3.up, 0.6f);
             if (m_Sonido) m_Sonido.Tic(progreso);
             if (m_Particulas) for (int i = 0; i < 3; i++) EmitirEn(f.transform.position, f.transform.lossyScale.y * 0.3f, 0.8f);
         }
@@ -570,7 +641,14 @@ namespace PickABoo.Captura
             VibracionMando.Pulso(m_Mano, vibracionGanar, perfecto ? 0.16f : 0.12f);
             m_Retroceso = 0.8f;
             m_DestelloCuerda = 1f;
-            if (m_Sonido) m_Sonido.Clac();
+            m_HolguraExtra = f.TironEpico ? 0.35f : 0.22f;   // la cuerda se afloja de golpe y rebota
+            ImpulsoCuerda(Vector3.up, 3f);
+            if (m_Sonido)
+            {
+                m_Sonido.Clac();
+                // campanitas: 2 notas si bien, arpegio de 3 si perfecto (sube con el combo), acorde grande si épico
+                m_Sonido.Recompensa(f.TironEpico ? 4 : perfecto ? 3 : 2, perfecto ? f.Combo : 0);
+            }
             if (m_Particulas) for (int i = 0; i < (perfecto ? 45 : 25); i++) EmitirEn(f.transform.position, f.transform.lossyScale.y * 0.35f, perfecto ? 2.2f : 1.5f);
             Vector3 sobre = f.transform.position + Vector3.up * (f.perfil ? f.perfil.altura : 0.7f) * 0.7f;
             if (f.TironEpico)

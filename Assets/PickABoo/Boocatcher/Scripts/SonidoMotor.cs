@@ -28,6 +28,13 @@ namespace PickABoo.Captura
         float m_Lp1, m_Lp2, m_FaseHum, m_FaseSil, m_FasePop, m_FaseRot, m_FaseTic, m_FrecTic, m_EscalaPop = 1f;
         float m_MotorSuave, m_TensionSuave;
         int m_GolpeN = -1, m_PopN = -1, m_RotN = -1, m_TicN = -1;
+        volatile int m_Recompensas, m_NotasPedidas, m_ComboPedido;
+        int m_RecompensasVistas, m_Notas, m_RecN = -1;
+        float m_BaseRec;
+        readonly float[] m_FasesRec = new float[4];
+
+        /// <summary>Campanitas de recompensa: 2 notas = bien, 3 = perfecto, 4 = épico. El combo sube el tono.</summary>
+        public void Recompensa(int notas, int combo) { m_NotasPedidas = notas; m_ComboPedido = combo; m_Recompensas++; }
 
         /// <summary>Golpe seco: tirón ganado.</summary>
         public void Clac() => m_Golpes++;
@@ -59,7 +66,14 @@ namespace PickABoo.Captura
         {
             if (m_Rnd == null) return;
             float motorObj = Mathf.Clamp01(Motor), tensionObj = Mathf.Clamp01(Tension);
-            int g = m_Golpes, p = m_Pops, r = m_Roturas, tc = m_Tics;
+            int g = m_Golpes, p = m_Pops, r = m_Roturas, tc = m_Tics, rc = m_Recompensas;
+            if (rc != m_RecompensasVistas)
+            {
+                m_RecompensasVistas = rc; m_RecN = 0; m_Notas = Mathf.Clamp(m_NotasPedidas, 1, 4);
+                // cada combo sube un tono entero (máx. una octava)
+                m_BaseRec = 784f * Mathf.Pow(2f, Mathf.Min(Mathf.Max(0, m_ComboPedido - 1) * 2, 12) / 12f);
+                for (int k = 0; k < 4; k++) m_FasesRec[k] = 0f;
+            }
             if (tc != m_TicsVistos) { m_TicsVistos = tc; m_TicN = 0; m_FaseTic = 0f; m_FrecTic = 700f + 900f * m_TonoTic; }
             if (g != m_GolpesVistos) { m_GolpesVistos = g; m_GolpeN = 0; }
             if (p != m_PopsVistos) { m_PopsVistos = p; m_PopN = 0; m_FasePop = 0f; m_EscalaPop = m_TamanoPop; }
@@ -112,6 +126,26 @@ namespace PickABoo.Captura
                     m_FasePop += f / m_Fs;
                     s += Mathf.Sin(dosPi * m_FasePop) * Mathf.Exp(-t * 9f / e) * 0.7f * e + ruido * Mathf.Exp(-t * 70f) * 0.25f * e;
                     if (++m_PopN > m_Fs * 0.5f * e) m_PopN = -1;
+                }
+                // campanitas de recompensa: notas de un acorde mayor que entran una tras otra
+                if (m_RecN >= 0)
+                {
+                    float t = m_RecN / m_Fs;
+                    const float separacion = 0.07f;
+                    for (int k = 0; k < m_Notas; k++)
+                    {
+                        float tk = t - k * separacion;
+                        if (tk < 0f) continue;
+                        // do-mi-sol-do (relativo a la base)
+                        float intervalo = k == 0 ? 1f : k == 1 ? 1.26f : k == 2 ? 1.5f : 2f;
+                        float f = m_BaseRec * intervalo;
+                        m_FasesRec[k] += f / m_Fs;
+                        if (m_FasesRec[k] > 1f) m_FasesRec[k] -= 1f;
+                        float ph = dosPi * m_FasesRec[k];
+                        float campana = Mathf.Sin(ph) + 0.35f * Mathf.Sin(2.76f * ph) + 0.15f * Mathf.Sin(5.4f * ph);
+                        s += campana * Mathf.Exp(-tk * 7f) * Mathf.Min(1f, tk * 400f) * 0.28f;
+                    }
+                    if (++m_RecN > m_Fs * (0.8f + m_Notas * separacion)) m_RecN = -1;
                 }
                 // chasquido y silbido que cae (cuerda rota)
                 if (m_RotN >= 0)

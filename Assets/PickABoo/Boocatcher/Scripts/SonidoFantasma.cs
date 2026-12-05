@@ -1,0 +1,101 @@
+using UnityEngine;
+
+namespace PickABoo.Captura
+{
+    /// <summary>
+    /// Voz PROVISIONAL del fantasma generada por código (sin archivos de audio), en 3D desde el propio fantasma:
+    /// chillido que sube ("¡iiih!") cuando va a tirar, y quejido que baja con temblor cuando le ganas un tirón.
+    /// Se cambiará por las voces reales de cada fantasma.
+    /// </summary>
+    [RequireComponent(typeof(AudioSource))]
+    public class SonidoFantasma : MonoBehaviour
+    {
+        [Range(0, 1)] public float volumen = 0.18f;
+        [Tooltip("1 = normal; más alto = más agudo (fantasmas pequeños)")]
+        public float tono = 1f;
+
+        volatile int m_Chillidos, m_Quejidos;
+        volatile bool m_Fuerte;
+        int m_ChillidosVistos, m_QuejidosVistos;
+
+        float m_Fs = 48000f;
+        float m_Tono = 1f;
+        System.Random m_Rnd;
+        // voz actual
+        int m_N = -1, m_Largo;
+        float m_Fase, m_F0, m_F1, m_Vib, m_Amp;
+        float m_Lp;
+
+        public void Chillido(bool fuerte = false) { m_Fuerte = fuerte; m_Chillidos++; }
+        public void Quejido() => m_Quejidos++;
+
+        void Awake()
+        {
+            m_Fs = AudioSettings.outputSampleRate;
+            m_Rnd = new System.Random(GetInstanceID());
+            var fuente = GetComponent<AudioSource>();
+            fuente.clip = AudioClip.Create("SilencioFantasma", (int)m_Fs, 1, (int)m_Fs, false);
+            fuente.loop = true;
+            fuente.playOnAwake = false;
+            fuente.spatialBlend = 1f;
+            fuente.minDistance = 0.6f;
+            fuente.maxDistance = 15f;
+            fuente.dopplerLevel = 0f;
+            fuente.Play();
+        }
+
+        void Update() => m_Tono = tono;   // copia para el hilo de audio
+
+        void OnAudioFilterRead(float[] data, int canales)
+        {
+            if (m_Rnd == null) return;
+            int c = m_Chillidos, q = m_Quejidos;
+            float variar = 0.9f + 0.2f * (float)m_Rnd.NextDouble();   // que no suenen todos igual
+            if (c != m_ChillidosVistos)
+            {
+                m_ChillidosVistos = c;
+                bool fuerte = m_Fuerte;
+                Empezar(fuerte ? 0.4f : 0.25f, 380f * m_Tono * variar, (fuerte ? 820f : 700f) * m_Tono * variar, 7f, fuerte ? 0.8f : 0.6f);
+            }
+            if (q != m_QuejidosVistos)
+            {
+                m_QuejidosVistos = q;
+                Empezar(0.35f, 520f * m_Tono * variar, 240f * m_Tono * variar, 10f, 0.6f);
+            }
+            if (m_N < 0) { for (int i = 0; i < data.Length; i++) data[i] = 0f; return; }
+
+            const float dosPi = Mathf.PI * 2f;
+            for (int i = 0; i < data.Length; i += canales)
+            {
+                float s = 0f;
+                if (m_N >= 0)
+                {
+                    float k = m_N / (float)m_Largo;
+                    // curva de tono: el chillido sube rápido; el quejido baja
+                    float f = Mathf.Lerp(m_F0, m_F1, 1f - (1f - k) * (1f - k));
+                    f *= 1f + 0.035f * Mathf.Sin(dosPi * m_Vib * m_N / m_Fs);   // vibrato
+                    m_Fase += f / m_Fs;
+                    if (m_Fase > 1f) m_Fase -= 1f;
+                    float ph = dosPi * m_Fase;
+                    // voz de dibujo: fundamental + armónicos y un poco de aire
+                    float voz = Mathf.Sin(ph) + 0.45f * Mathf.Sin(2f * ph) + 0.2f * Mathf.Sin(3f * ph) + 0.08f * Mathf.Sin(5f * ph);
+                    voz += ((float)m_Rnd.NextDouble() * 2f - 1f) * 0.08f;
+                    float env = Mathf.Min(1f, k / 0.06f) * Mathf.Min(1f, (1f - k) / 0.25f);
+                    s = voz * env * m_Amp;
+                    if (++m_N >= m_Largo) m_N = -1;
+                }
+                m_Lp += 0.18f * (s - m_Lp);          // suaviza lo más chillón
+                float o = m_Lp * volumen;
+                o = o / (1f + Mathf.Abs(o));
+                for (int ch = 0; ch < canales; ch++) data[i + ch] = o;
+            }
+        }
+
+        void Empezar(float segundos, float desde, float hasta, float vibrato, float amp)
+        {
+            m_Largo = Mathf.Max(1, (int)(segundos * m_Fs));
+            m_N = 0;
+            m_F0 = desde; m_F1 = hasta; m_Vib = vibrato; m_Amp = amp;
+        }
+    }
+}
