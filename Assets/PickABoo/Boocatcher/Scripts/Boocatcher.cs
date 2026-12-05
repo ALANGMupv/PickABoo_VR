@@ -42,7 +42,7 @@ namespace PickABoo.Captura
         [Tooltip("Escala de las piezas: más grande se lee como más pesado")]
         public float escalaVisual = 1.35f;
         [Tooltip("Rapidez con la que sigue el giro de la mano (más bajo = más pesado). En reposo / aspirando")]
-        public float rigidezReposo = 22f, rigidezAspirando = 10f;
+        public float rigidezReposo = 22f, rigidezAspirando = 9f;
         [Tooltip("Retraso máximo respecto a la mano (grados)")]
         public float inerciaMaxima = 12f;
         [Tooltip("Cabeceo hacia arriba al arrancar el motor (grados)")]
@@ -64,14 +64,14 @@ namespace PickABoo.Captura
         [ColorUsage(true, true)] public Color colorCuerda = new Color(0.55f, 1f, 0.9f, 0.9f);
         [ColorUsage(true, true)] public Color colorCuerdaTensa = new Color(1f, 0.25f, 0.2f, 1f);
         [ColorUsage(true, true)] public Color colorCuerdaRemate = new Color(1f, 0.8f, 0.25f, 1f);
-        [Tooltip("Fuente de los textos (¡PERFECTO!, combo, ¡JALA!)")]
+        [Tooltip("Fuente de los textos (¡PERFECTO!, combo, ¡TIRA!)")]
         public TMP_FontAsset fuente;
 
         [Header("Golpe al ganar")]
         [Tooltip("Congelado al ganar un tirón (s, tiempo real). 0 = sin congelado")]
-        public float congelado = 0.09f;
+        public float congelado = 0.07f;
         [Tooltip("Cámara lenta al capturar en el remate (s, tiempo real) y su velocidad")]
-        public float camaraLenta = 0.35f;
+        public float camaraLenta = 0.5f;
         [Range(0.05f, 1f)] public float velocidadCamaraLenta = 0.3f;
 
         [Header("Vibración")]
@@ -79,7 +79,7 @@ namespace PickABoo.Captura
         [Range(0, 1)] public float vibracionTension = 0.35f;    // se suma según la tensión
         [Range(0, 1)] public float vibracionTiron = 0.75f;      // mientras el fantasma tira
         [Range(0, 1)] public float vibracionGanar = 1f;
-        [Range(0, 1)] public float vibracionClic = 0.45f;     // cada clic de carraca al jalar
+        [Range(0, 1)] public float vibracionClic = 0.55f;     // cada clic de carraca al jalar
         [Range(0, 1)] public float vibracionCaptura = 1f;
 
         [Header("Al soltarla")]
@@ -353,7 +353,7 @@ namespace PickABoo.Captura
                 Vector3 adelante = mundo * Vector3.forward;
                 Vector3 lateral = f.DireccionTiron - Vector3.Project(f.DireccionTiron, adelante);
                 Vector3 eje = Vector3.Cross(adelante, lateral);
-                float g = m_ArrastreArma * f.perfil.fuerzaSobreArma;
+                float g = m_ArrastreArma * f.perfil.fuerzaSobreArma * (f.TironEpico ? 1.6f : 1f);
                 if (eje.sqrMagnitude > 0.0001f) mundo = Quaternion.AngleAxis(g * Mathf.Clamp01(lateral.magnitude * 2f), eje.normalized) * mundo;
                 mundo = Quaternion.AngleAxis(g * 0.7f, mundo * Vector3.right) * mundo;
             }
@@ -547,7 +547,7 @@ namespace PickABoo.Captura
 
         public void AvisoTiron(FantasmaCapturable f)
         {
-            StartCoroutine(DobleToque(f.TironDeRemate ? 0.6f : 0.4f));
+            StartCoroutine(DobleToque(f.TironDeRemate || f.TironEpico ? 0.7f : 0.4f));
         }
 
         IEnumerator DobleToque(float amp)
@@ -573,11 +573,13 @@ namespace PickABoo.Captura
             if (m_Sonido) m_Sonido.Clac();
             if (m_Particulas) for (int i = 0; i < (perfecto ? 45 : 25); i++) EmitirEn(f.transform.position, f.transform.lossyScale.y * 0.35f, perfecto ? 2.2f : 1.5f);
             Vector3 sobre = f.transform.position + Vector3.up * (f.perfil ? f.perfil.altura : 0.7f) * 0.7f;
-            if (perfecto && !remate)
+            if (f.TironEpico)
+                TextoFlotante.Lanzar(sobre, perfecto ? "¡ÉPICO PERFECTO!" : "¡ÉPICO!", new Color(1f, 0.5f, 0.9f), 2.2f, 1.1f);
+            else if (perfecto && !remate)
                 TextoFlotante.Lanzar(sobre, f.Combo >= 2 ? $"¡PERFECTO! x{f.Combo}" : "¡PERFECTO!", new Color(1f, 0.85f, 0.2f), 1.8f);
             else if (!remate)
                 TextoFlotante.Lanzar(sobre, "¡BIEN!", new Color(0.6f, 1f, 0.9f), 1.4f, 0.7f);
-            if (!remate && congelado > 0f) CambiarTiempo(0.02f, congelado);
+            if (!remate && congelado > 0f) CambiarTiempo(0.02f, congelado * (f.TironEpico ? 1.6f : 1f));
             Debug.Log($"[Boocatcher] Tirón ganado{(perfecto ? " PERFECTO" : "")}{(remate ? " (remate)" : "")}. Resistencia de {Nombre(f)}: {f.Resistencia01:P0}, combo {f.Combo}");
         }
 

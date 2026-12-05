@@ -29,8 +29,14 @@ namespace PickABoo.Captura
             t.textWrappingMode = TextWrappingModes.NoWrap;
             t.rectTransform.sizeDelta = new Vector2(3f, 1f);
             t.fontStyle = FontStyles.Bold;
-            t.outlineWidth = 0.2f;
+            t.outlineWidth = 0.25f;
             t.outlineColor = new Color32(20, 10, 40, 255);
+            // halo oscuro detrás de las letras: se lee sobre el fantasma blanco o sobre cualquier fondo
+            var m = t.fontMaterial;
+            m.EnableKeyword(ShaderUtilities.Keyword_Underlay);
+            m.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(0.03f, 0.01f, 0.08f, 0.85f));
+            m.SetFloat(ShaderUtilities.ID_UnderlayDilate, 0.9f);
+            m.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.6f);
             return t;
         }
 

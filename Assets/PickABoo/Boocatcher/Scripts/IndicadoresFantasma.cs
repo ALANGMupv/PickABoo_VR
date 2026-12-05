@@ -5,7 +5,7 @@ namespace PickABoo.Captura
 {
     /// <summary>
     /// Señales PROVISIONALES encima del fantasma mientras no tengamos caras de verdad:
-    /// "!" cuando va a tirar, "JALA!" los primeros tirones de la sesión, estrellas cuando está mareado,
+    /// "!" cuando va a tirar y "¡TIRA!" mientras tira (por encima del fantasma y hacia el jugador, para que se lea), estrellas cuando está mareado,
     /// gotas de sudor y halo dorado cuando está agotado (remate). Lo añade solo <see cref="FantasmaCapturable"/>.
     /// </summary>
     [RequireComponent(typeof(FantasmaCapturable))]
@@ -13,8 +13,6 @@ namespace PickABoo.Captura
     {
         /// <summary>Material para estrellas, gotas y halo (lo pone el Boocatcher).</summary>
         public static Material MaterialBrillo;
-        /// <summary>Tirones con pista "JALA!" que quedan en esta sesión.</summary>
-        public static int PistasRestantes = 2;
 
         static readonly Color k_Amarillo = new Color(1f, 0.85f, 0.2f);
         static readonly Color k_Naranja = new Color(1f, 0.45f, 0.15f);
@@ -24,7 +22,7 @@ namespace PickABoo.Captura
         TextMeshPro m_Exclamacion, m_Jala;
         Transform[] m_Estrellas, m_Gotas;
         LineRenderer m_Halo;
-        bool m_PistaEsteTiron, m_AvisandoAntes;
+        bool m_AvisandoAntes;
         float m_TAviso;
 
         void Start()
@@ -35,9 +33,8 @@ namespace PickABoo.Captura
 
             m_Exclamacion = TextoFlotante.CrearTexto("Exclamacion", m_Raiz, 4f, k_Amarillo);
             m_Exclamacion.text = "!";
-            m_Jala = TextoFlotante.CrearTexto("Jala", m_Raiz, 1.5f, Color.white);
-            m_Jala.text = "JALA!";
-            m_Jala.transform.localPosition = new Vector3(0f, -0.28f, 0f);
+            m_Jala = TextoFlotante.CrearTexto("Tira", m_Raiz, 1.6f, Color.white);
+            m_Jala.text = "¡TIRA!";
 
             m_Estrellas = new Transform[3];
             for (int i = 0; i < 3; i++) m_Estrellas[i] = Bolita("Estrella", 0.045f, k_Amarillo * 2f);
@@ -111,37 +108,42 @@ namespace PickABoo.Captura
                 if (d.sqrMagnitude > 0.0001f) mirar = Quaternion.LookRotation(d);
             }
             float t = Time.time;
+            // los textos van por encima de la cabeza y un poco hacia el jugador: no tapan ni se mezclan con el fantasma
+            Vector3 haciaJugador = m_Camara ? (m_Camara.position - cabeza) : Vector3.zero;
+            haciaJugador = haciaJugador.sqrMagnitude > 0.0001f ? haciaJugador.normalized * 0.3f : Vector3.zero;
+            Vector3 baseTextos = cabeza + haciaJugador + Vector3.up * 0.12f;
 
             // "!" mientras avisa y tira (naranja al tirar, se apaga según le vas ganando)
             bool aviso = m_F.Avisando, tirando = m_F.Tirando;
-            if (aviso && !m_AvisandoAntes)
-            {
-                m_TAviso = 0f;
-                m_PistaEsteTiron = PistasRestantes > 0;
-                if (m_PistaEsteTiron) PistasRestantes--;
-            }
+            if (aviso && !m_AvisandoAntes) m_TAviso = 0f;
             m_AvisandoAntes = aviso;
             m_TAviso += Time.deltaTime;
             bool verExcl = aviso || (tirando && m_F.ProgresoContra < 0.95f);
             m_Exclamacion.gameObject.SetActive(verExcl);
             if (verExcl)
             {
-                m_Exclamacion.transform.localPosition = new Vector3(0f, 0.12f, 0f);
+                // encima del "¡TIRA!" cuando están los dos
+                m_Exclamacion.transform.position = baseTextos + Vector3.up * (tirando ? 0.34f : 0.18f);
                 m_Exclamacion.transform.rotation = mirar;
                 float salto = aviso ? 1f + 0.5f * Mathf.Exp(-m_TAviso * 10f) : 1f + 0.12f * Mathf.Sin(t * 30f);
                 m_Exclamacion.transform.localScale = Vector3.one * salto;
-                m_Exclamacion.color = m_F.TironDeRemate ? new Color(1f, 0.8f, 0.25f) : aviso ? k_Amarillo : k_Naranja;
+                m_Exclamacion.text = m_F.TironEpico ? "!!" : "!";
+                if (m_F.TironEpico) m_Exclamacion.transform.localScale *= 1.4f;
+                m_Exclamacion.color = m_F.TironDeRemate ? new Color(1f, 0.8f, 0.25f) : m_F.TironEpico ? new Color(1f, 0.4f, 0.85f) : aviso ? k_Amarillo : k_Naranja;
                 m_Exclamacion.alpha = tirando ? 1f - m_F.ProgresoContra * 0.7f : 1f;
             }
 
-            // "JALA!" solo los primeros tirones de la sesión (o en el remate)
-            bool verJala = tirando && (m_PistaEsteTiron || m_F.TironDeRemate);
+            // "¡TIRA!" mientras tira (más grande y rosa en los épicos, dorado en el remate)
+            bool verJala = tirando && m_F.ProgresoContra < 1f;
             m_Jala.gameObject.SetActive(verJala);
             if (verJala)
             {
-                m_Jala.text = m_F.TironDeRemate ? "¡JALA FUERTE!" : "¡JALA!";
+                bool fuerte = m_F.TironDeRemate || m_F.TironEpico;
+                m_Jala.text = fuerte ? "¡TIRA FUERTE!" : "¡TIRA!";
+                m_Jala.color = m_F.TironDeRemate ? new Color(1f, 0.85f, 0.35f) : m_F.TironEpico ? new Color(1f, 0.6f, 0.92f) : Color.white;
+                m_Jala.transform.position = baseTextos;
                 m_Jala.transform.rotation = mirar;
-                m_Jala.transform.localScale = Vector3.one * (1f + 0.15f * Mathf.Abs(Mathf.Sin(t * 12f)));
+                m_Jala.transform.localScale = Vector3.one * (fuerte ? 1.2f : 1f) * (1f + 0.15f * Mathf.Abs(Mathf.Sin(t * 12f)));
             }
 
             // estrellas girando cuando está mareado

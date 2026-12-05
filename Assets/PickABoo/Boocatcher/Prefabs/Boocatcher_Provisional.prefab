@@ -613,6 +613,9 @@ MonoBehaviour:
   colorCaptura: {r: 1, g: 0.74, b: 0.35, a: 1}
   materialCuerda: {fileID: 2100000, guid: 0e63acaad5f354e4b81b317456b0188d, type: 2}
   fuente: {fileID: 11400000, guid: 64c0a228b51fbc245b835adaed2803b7, type: 2}
+  congelado: 0.07
+  camaraLenta: 0.5
+  velocidadCamaraLenta: 0.3
   vibracionCaptura: 1
   volverAlSoltar: 1
   duracionVuelta: 0.6

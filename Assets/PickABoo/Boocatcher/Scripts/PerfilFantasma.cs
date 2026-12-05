@@ -33,6 +33,8 @@ namespace PickABoo.Captura
         [Range(0, 1)] public float arrastreMaximo = 0.45f;
         [Tooltip("Cuánto se sacude mientras lo aspiras (metros)")]
         public float sacudida = 0.03f;
+        [Tooltip("Nunca se acerca a la boquilla más que esto mientras pelea (m)")]
+        public float distanciaMinima = 1.2f;
 
         [Header("Tirones")]
         [Tooltip("Segundos entre tirones (mínimo y máximo)")]
@@ -61,6 +63,12 @@ namespace PickABoo.Captura
         [Range(0, 1)] public float danoAlGanar = 0.3f;
         [Tooltip("Resistencia (0-1) que recupera si pierdes el tirón")]
         [Range(0, 1)] public float recuperaAlPerder = 0.08f;
+
+        [Header("Tirones épicos")]
+        [Tooltip("Cada cuántos tirones viene uno épico (más largo, hay que jalar mucho más y quita mucha más vida). 0 = nunca")]
+        public int cadaCuantosEpico = 0;
+        [Tooltip("Cuánto más hay que jalar en un tirón épico")]
+        public float multiplicadorEpico = 2.2f;
 
         [Header("Remate")]
         [Tooltip("Por debajo de esta resistencia (0-1) queda agotado: el siguiente tirón ganado lo captura")]

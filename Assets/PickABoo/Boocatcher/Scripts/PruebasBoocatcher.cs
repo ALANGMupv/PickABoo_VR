@@ -21,9 +21,15 @@ namespace PickABoo.Captura
         int m_Perfil;
         FantasmaCapturable m_Actual;
         float m_Espera = 1f;
+        PanelAjustes m_Panel;
+
+        /// <summary>Perfil del tipo de fantasma elegido (el que ajusta el panel).</summary>
+        public PerfilFantasma PerfilActual => perfiles != null && perfiles.Length > 0 ? perfiles[Mathf.Clamp(m_Perfil, 0, perfiles.Length - 1)] : null;
 
         void Awake()
         {
+            m_Panel = GetComponent<PanelAjustes>();
+            if (!m_Panel) m_Panel = gameObject.AddComponent<PanelAjustes>();
             // los fantasmas no salen de la sala al dar tirones (alto: de 0,5 a 2,3 m)
             FantasmaCapturable.LimitesZona = new Bounds(new Vector3(0f, 1.4f, 0f), new Vector3(limiteSala * 2f, 1.8f, limiteSala * 2f));
         }
@@ -48,6 +54,18 @@ namespace PickABoo.Captura
             }
         }
 
+        void Registrar(FantasmaCapturable f, bool capturado)
+        {
+            int tirones = f.TironesGanados + f.TironesPerdidos;
+            string res = (capturado ? "CAPTURADO" : f.CuerdaRota ? "SE ESCAPÓ (cuerda rota)" : "SE ESCAPÓ (lo soltaste)") +
+                         $" — {(f.perfil ? f.perfil.nombre : f.name)}\n" +
+                         $"tiempo {f.TiempoEnganchado:0.0} s · tirones {f.TironesGanados}/{tirones} ganados · " +
+                         $"perfectos {f.Perfectos} · combo máx x{f.ComboMaximo} · tensión máx {f.TensionMaxima:P0}";
+            if (m_Panel) res = "[" + m_Panel.ConfigActual + "] " + res;
+            Debug.Log("[Pruebas] " + res.Replace("\n", " | "));
+            if (m_Panel) m_Panel.Registrar(res);
+        }
+
         void Sacar()
         {
             if (m_Actual != null) Destroy(m_Actual.gameObject);
@@ -65,8 +83,8 @@ namespace PickABoo.Captura
             m_Actual = go.GetComponent<FantasmaCapturable>();
             if (perfiles.Length > 0) m_Actual.perfil = perfiles[Mathf.Clamp(m_Perfil, 0, perfiles.Length - 1)];
             go.name = "Fantasma_" + (m_Actual.perfil ? m_Actual.perfil.nombre : "prueba");
-            m_Actual.AlCapturar += _ => m_Espera = esperaEntreFantasmas;
-            m_Actual.AlEscapar += _ => m_Espera = esperaEntreFantasmas;
+            m_Actual.AlCapturar += f => { m_Espera = esperaEntreFantasmas; Registrar(f, true); };
+            m_Actual.AlEscapar += f => { m_Espera = esperaEntreFantasmas; Registrar(f, false); };
             m_Espera = -1f;
             Debug.Log($"[Pruebas] Sale {go.name}");
         }

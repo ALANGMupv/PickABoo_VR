@@ -10,7 +10,7 @@ namespace PickABoo.Captura
     /// Un fantasma que se puede aspirar con el <see cref="Boocatcher"/>.
     ///
     /// Al aspirarlo queda enganchado por una cuerda de succión. Cada poco avisa ("!") y da un tirón alejándose:
-    /// para ganarlo hay que JALAR EL BOOCATCHER HACIA TI. Mientras jalas notas clics y lo ves retroceder;
+    /// para ganarlo hay que TIRAR DEL BOOCATCHER HACIA TI. Mientras jalas notas clics y lo ves retroceder;
     /// al ganar queda mareado (aspirar le hace el doble). Si lo ganas muy rápido es PERFECTO y sube el combo.
     /// Cuando le queda poca resistencia entra en remate: un último jalón grande lo captura.
     /// Si no jalas, la tensión de la cuerda sube y al llegar a 1 se rompe y se escapa.
@@ -55,11 +55,21 @@ namespace PickABoo.Captura
         public bool EnRemate => EstadoActual == Estado.Atrapado && perfil != null && Resistencia01 <= perfil.umbralRemate;
         /// <summary>El tirón en curso es el del remate.</summary>
         public bool TironDeRemate { get; private set; }
+        /// <summary>El tirón en curso es uno épico (grande).</summary>
+        public bool TironEpico { get; private set; }
         /// <summary>Tirones perfectos seguidos.</summary>
         public int Combo { get; private set; }
         public int ComboMaximo { get; private set; }
         /// <summary>Hacia dónde tira (mundo).</summary>
         public Vector3 DireccionTiron => m_DirTiron;
+
+        // estadísticas de la captura (para el registro de pruebas)
+        public int TironesGanados { get; private set; }
+        public int TironesPerdidos { get; private set; }
+        public int Perfectos { get; private set; }
+        public float TensionMaxima { get; private set; }
+        public float TiempoEnganchado { get; private set; }
+        public bool CuerdaRota { get; private set; }
 
         public event Action<FantasmaCapturable> AlCapturar;
         public event Action<FantasmaCapturable> AlEscapar;
@@ -71,6 +81,7 @@ namespace PickABoo.Captura
         Vector3 m_DirTiron = Vector3.forward;
         float m_LadoFijo = 1f;
         float m_MetrosJalados, m_MetrosProximoClic;
+        int m_NumTirones;
 
         Vector3 m_Ancla;
         float m_FaseFlotar, m_SinSuccion, m_SinAtacar;
@@ -161,7 +172,9 @@ namespace PickABoo.Captura
 
             if (EstadoActual == Estado.Atrapado)
             {
+                TiempoEnganchado += dt;
                 ActualizarTiron(dt, s);
+                TensionMaxima = Mathf.Max(TensionMaxima, Tension01);
                 if (EstadoActual != Estado.Atrapado) return;   // capturado en el remate
                 if (Tension01 >= 1f) { StartCoroutine(Escapar(true)); return; }
             }
@@ -185,6 +198,8 @@ namespace PickABoo.Captura
                     if (m_TFase >= m_ProximoTiron)
                     {
                         TironDeRemate = EnRemate;
+                        m_NumTirones++;
+                        TironEpico = !TironDeRemate && perfil.cadaCuantosEpico > 0 && m_NumTirones % perfil.cadaCuantosEpico == 0;
                         m_DirTiron = ElegirDireccion();
                         ProgresoContra = 0f;
                         m_MetrosJalados = 0f;
@@ -195,18 +210,18 @@ namespace PickABoo.Captura
                     break;
 
                 case FaseTiron.Aviso:
-                    if (m_TFase >= perfil.avisoTiron) CambiarFase(FaseTiron.Tirando);
+                    if (m_TFase >= perfil.avisoTiron * (TironEpico ? 1.4f : 1f)) CambiarFase(FaseTiron.Tirando);
                     break;
 
                 case FaseTiron.Tirando:
                 {
-                    float dur = Mathf.Max(0.1f, perfil.duracionTiron);
+                    float dur = Mathf.Max(0.1f, perfil.duracionTiron * (TironEpico ? 1.35f : 1f));
                     if (perfil.cambiosBruscos && Random.value < dt * 2.5f) m_DirTiron = ElegirDireccion();
 
                     // jalar hacia ti = mover la mano en sentido contrario a la línea boquilla → fantasma
                     Vector3 eje = transform.position - m_Boquilla.position;
                     eje = eje.sqrMagnitude > 0.0001f ? eje.normalized : m_DirTiron;
-                    float necesario = perfil.distanciaParaGanar * (TironDeRemate ? perfil.multiplicadorRemate : 1f);
+                    float necesario = perfil.distanciaParaGanar * (TironDeRemate ? perfil.multiplicadorRemate : TironEpico ? perfil.multiplicadorEpico : 1f);
                     float jalado = m_Captor != null ? Mathf.Max(0f, Vector3.Dot(m_Captor.VelocidadMano * Time.unscaledDeltaTime, -eje)) : 0f;
                     if (jalado > 0f)
                     {
@@ -219,12 +234,12 @@ namespace PickABoo.Captura
                             m_Captor?.ClicProgreso(this, ProgresoContra);
                         }
                     }
-                    if (ProgresoContra >= 1f) { GanarTiron(m_TFase <= perfil.ventanaPerfecto); break; }
+                    if (ProgresoContra >= 1f) { GanarTiron(m_TFase <= perfil.ventanaPerfecto * (TironEpico ? 1.5f : 1f)); break; }
 
                     // tira fuerte al principio y se cansa; cuanto más le ganas, menos avanza
                     float resto = 1f - ProgresoContra;
                     float k = m_TFase / dur;
-                    m_Ancla += m_DirTiron * (perfil.distanciaTiron / dur) * Mathf.Lerp(1.6f, 0.4f, k) * resto * dt;
+                    m_Ancla += m_DirTiron * (perfil.distanciaTiron * (TironEpico ? 1.4f : 1f) / dur) * Mathf.Lerp(1.6f, 0.4f, k) * resto * dt;
                     float subida = perfil.tensionPorTiron * (TironDeRemate ? 0.5f : 1f);
                     Tension01 += subida / dur * resto * dt;
                     if (TironDeRemate) Tension01 = Mathf.Min(Tension01, 0.9f);   // en el remate no se suelta
@@ -254,7 +269,8 @@ namespace PickABoo.Captura
 
         void GanarTiron(bool perfecto)
         {
-            if (perfecto) { Combo++; ComboMaximo = Mathf.Max(ComboMaximo, Combo); }
+            TironesGanados++;
+            if (perfecto) { Perfectos++; Combo++; ComboMaximo = Mathf.Max(ComboMaximo, Combo); }
             Tension01 = 0f;
             bool remate = TironDeRemate;
             m_Captor?.TironGanado(this, perfecto, remate);
@@ -266,17 +282,18 @@ namespace PickABoo.Captura
                 return;
             }
 
-            float dano = perfil.danoAlGanar * (perfecto ? 1.5f : 1f) * (1f + 0.15f * Mathf.Max(0, Combo - 1));
+            float dano = perfil.danoAlGanar * (TironEpico ? 2f : 1f) * (perfecto ? 1.5f : 1f) * (1f + 0.15f * Mathf.Max(0, Combo - 1));
             // un tirón normal nunca lo captura: como mucho lo deja agotado para el remate
             Resistencia01 = Mathf.Max(Mathf.Min(perfil.umbralRemate * 0.8f, Resistencia01), Resistencia01 - dano);
             Recoger(0.35f * Vector3.Distance(m_Ancla, m_Boquilla.position));   // sale despedido hacia la boquilla
-            m_Arrastre = Mathf.Min(1f, m_Arrastre + 0.25f);
+            m_Arrastre = Mathf.Min(perfil.arrastreMaximo, m_Arrastre + 0.2f);
             m_Hinchar = -0.35f;                                                 // aplastado del golpe
             CambiarFase(FaseTiron.Mareado);
         }
 
         void PerderTiron()
         {
+            TironesPerdidos++;
             Combo = 0;
             Resistencia01 = Mathf.Min(1f, Resistencia01 + perfil.recuperaAlPerder * (TironDeRemate ? 0.5f : 1f) * (1f - ProgresoContra));
             m_Hinchar = 0.12f;
@@ -290,7 +307,7 @@ namespace PickABoo.Captura
             if (m_Boquilla == null) return;
             Vector3 d = m_Boquilla.position - m_Ancla;
             float dist = d.magnitude;
-            float max = Mathf.Max(0f, dist - 0.9f);
+            float max = Mathf.Max(0f, dist - perfil.distanciaMinima);
             if (max > 0f) m_Ancla += d / dist * Mathf.Min(metros, max);
         }
 
@@ -310,6 +327,14 @@ namespace PickABoo.Captura
         void LimitarAncla()
         {
             if (LimitesZona is Bounds b) m_Ancla = b.ClosestPoint(m_Ancla);
+            // nunca pegado a la boquilla (si te acercas con el arma, se aparta)
+            if (m_Boquilla != null)
+            {
+                Vector3 d = m_Ancla - m_Boquilla.position;
+                float dist = d.magnitude;
+                if (dist < perfil.distanciaMinima)
+                    m_Ancla = m_Boquilla.position + (dist > 0.001f ? d / dist : m_Boquilla.forward) * perfil.distanciaMinima;
+            }
         }
 
         void ActualizarExpresion()
@@ -341,7 +366,14 @@ namespace PickABoo.Captura
             m_Estiramiento = Mathf.Lerp(m_Estiramiento, objetivoEstirar, k);
 
             Vector3 pos = reposo;
-            if (m_Boquilla != null) pos = Vector3.Lerp(reposo, m_Boquilla.position, m_Arrastre);
+            if (m_Boquilla != null)
+            {
+                pos = Vector3.Lerp(reposo, m_Boquilla.position, m_Arrastre);
+                // lo que se ve tampoco se pega: como mucho un 25 % más cerca que el mínimo
+                float minVisual = perfil.distanciaMinima * 0.75f;
+                Vector3 d = pos - m_Boquilla.position;
+                if (d.magnitude < minVisual && d.sqrMagnitude > 0.000001f) pos = m_Boquilla.position + d.normalized * minVisual;
+            }
             if (succion > 0f || Avisando || Tirando)
             {
                 float sac = perfil.sacudida * Mathf.Lerp(0.5f, 1f, vencido) * (Avisando ? 2.5f : Tirando ? 1.8f : 1f);
@@ -411,6 +443,7 @@ namespace PickABoo.Captura
         IEnumerator Escapar(bool cuerdaRota)
         {
             EstadoActual = Estado.Escapado;
+            CuerdaRota = cuerdaRota;
             Activos.Remove(this);
             m_Captor?.FantasmaEscapado(this, cuerdaRota);
             Vector3 p0 = transform.position;
