@@ -106,6 +106,7 @@ namespace PickABoo.Captura
         Vector3 m_PosVisual, m_VelVisual;
         bool m_VisualListo;
         SonidoFantasma m_Voz;
+        AnimacionFantasma m_Anim;
 
         // glow: capa duplicada aditiva, apagada en reposo
         Material m_Glow;
@@ -225,6 +226,8 @@ namespace PickABoo.Captura
                 Tintar(perfil.color);
             }
             CrearGlow();
+            m_Anim = GetComponent<AnimacionFantasma>();
+            if (!m_Anim) m_Anim = gameObject.AddComponent<AnimacionFantasma>();
             if (!GetComponent<IndicadoresFantasma>()) gameObject.AddComponent<IndicadoresFantasma>();
             m_Voz = GetComponent<SonidoFantasma>();
             if (!m_Voz) m_Voz = gameObject.AddComponent<SonidoFantasma>();
@@ -392,7 +395,7 @@ namespace PickABoo.Captura
         float DuracionAviso => perfil.avisoTiron * (TironEpico ? 1.4f : 1f);
 
         /// <summary>Final del aviso (0-1): se encoge y se acerca un poco a ti antes de salir disparado.</summary>
-        float Carrerilla => Avisando ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 1f, m_TFase / Mathf.Max(0.01f, DuracionAviso))) : 0f;
+        public float Carrerilla => Avisando ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 1f, m_TFase / Mathf.Max(0.01f, DuracionAviso))) : 0f;
 
         void Calmar()
         {
@@ -415,6 +418,7 @@ namespace PickABoo.Captura
             else if (perfecto) Destello(k_GlowPerfecto, 1f + 0.1f * Mathf.Min(Combo, 5), 0.5f);
             else Destello(k_GlowBien, 0.75f, 0.35f);
 
+            if (m_Anim) m_Anim.Golpe(remate || TironEpico ? -0.55f : perfecto ? -0.45f : -0.35f);   // aplastado como gelatina
             if (remate)
             {
                 Resistencia01 = 0f;
@@ -439,6 +443,7 @@ namespace PickABoo.Captura
             Combo = 0;
             Resistencia01 = Mathf.Min(1f, Resistencia01 + perfil.recuperaAlPerder * (TironDeRemate ? 0.5f : 1f) * (1f - ProgresoContra));
             m_Hinchar = 0.12f;
+            if (m_Anim) m_Anim.Impulso(4.5f);   // se estira chulo: te ha ganado
             Calmar();
             m_Captor?.TironPerdido(this);
         }
@@ -543,7 +548,7 @@ namespace PickABoo.Captura
 
             // aviso: se hincha; al tirar se inclina; al ganarle queda aplastado
             // aviso: primero se hincha y al final se encoge (carrerilla) para salir disparado
-            m_Hinchar = Mathf.Lerp(m_Hinchar, Avisando ? Mathf.Lerp(0.25f, -0.3f, Carrerilla) : 0f, 1f - Mathf.Exp(-18f * dt));
+            m_Hinchar = Mathf.Lerp(m_Hinchar, Avisando ? Mathf.Lerp(0.12f, -0.1f, Carrerilla) : 0f, 1f - Mathf.Exp(-18f * dt));
             m_Inclinar = Mathf.Lerp(m_Inclinar, Tirando ? 1f : 0f, 1f - Mathf.Exp(-8f * dt));
             transform.localScale = Vector3.one * m_EscalaBase * (1f + m_Hinchar);
             Orientar();
@@ -608,6 +613,7 @@ namespace PickABoo.Captura
             CuerdaRota = cuerdaRota;
             Activos.Remove(this);
             m_Captor?.FantasmaEscapado(this, cuerdaRota);
+            if (m_Anim) { m_Anim.Golpe(-0.3f); m_Anim.Impulso(7f); }   // se agacha y sale disparado hacia arriba
             Vector3 p0 = transform.position;
             Vector3 fuera = m_Camara ? (p0 - m_Camara.position) : Vector3.forward;
             fuera.y = 0f;
