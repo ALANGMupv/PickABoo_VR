@@ -117,7 +117,10 @@ namespace PickABoo.Captura
         bool m_HayPosAnterior;
 
         // efectos
-        LineRenderer m_Cuerda;
+        LineRenderer m_Cuerda, m_Nucleo;
+        Material m_MatCuerda, m_MatNucleo;
+        float m_Flujo;
+        BrilloBoocatcher m_Brillo;
         const int k_PuntosCuerda = 28;
         readonly Vector3[] m_PuntosCuerda = new Vector3[k_PuntosCuerda];
         readonly Vector3[] m_Cuerdasim = new Vector3[k_PuntosCuerda];      // simulación (sin la ondulación)
@@ -155,12 +158,23 @@ namespace PickABoo.Captura
             CrearCuerda();
             CrearParticulas();
             CrearSonido();
+            m_Brillo = gameObject.AddComponent<BrilloBoocatcher>();
+            m_Brillo.boquilla = boquilla;
+            m_Brillo.deposito = deposito;
+            m_Brillo.materialBase = materialCuerda;
+            m_Brillo.colorBrillo = colorCuerda;
+            m_Brillo.Iniciar();
             AjustarCono();
             PintarCono(0f);
             PintarBarra(1f);
         }
 
-        void OnDestroy() => SoltarGatillo();
+        void OnDestroy()
+        {
+            SoltarGatillo();
+            if (m_MatCuerda) Destroy(m_MatCuerda);
+            if (m_MatNucleo) Destroy(m_MatNucleo);
+        }
 
         void OnDisable()
         {
@@ -262,6 +276,7 @@ namespace PickABoo.Captura
             ActualizarCuerda();
             ActualizarParticulas(dt);
             ActualizarCombo();
+            if (m_Brillo) m_Brillo.Actualizar(m_Motor);
             if (m_Sonido)
             {
                 m_Sonido.Motor = m_Motor;
@@ -394,20 +409,43 @@ namespace PickABoo.Captura
             m_Cuerda = go.AddComponent<LineRenderer>();
             m_Cuerda.useWorldSpace = true;
             m_Cuerda.positionCount = k_PuntosCuerda;
-            m_Cuerda.sharedMaterial = materialCuerda;
+            // cuerda de energía: capa de color ancha + núcleo blanco fino, con vetas que fluyen hacia la boquilla
+            var energia = BrilloBoocatcher.TexturaEnergia();
+            if (materialCuerda)
+            {
+                m_MatCuerda = new Material(materialCuerda) { name = "CuerdaEnergia" };
+                m_MatCuerda.SetTexture("_BaseMap", energia);
+                m_MatCuerda.SetTextureScale("_BaseMap", new Vector2(1.3f, 1f));
+                m_MatNucleo = new Material(materialCuerda) { name = "CuerdaNucleo" };
+                m_MatNucleo.SetTexture("_BaseMap", energia);
+                m_MatNucleo.SetTextureScale("_BaseMap", new Vector2(2.1f, 1f));
+            }
+            m_Cuerda.sharedMaterial = m_MatCuerda;
             m_Cuerda.textureMode = LineTextureMode.Tile;
-            m_Cuerda.widthCurve = new AnimationCurve(new Keyframe(0f, 0.035f), new Keyframe(0.5f, 0.06f), new Keyframe(1f, 0.11f));
+            m_Cuerda.widthCurve = new AnimationCurve(new Keyframe(0f, 0.05f), new Keyframe(0.5f, 0.08f), new Keyframe(1f, 0.13f));
             m_Cuerda.numCapVertices = 4;
             m_Cuerda.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             m_Cuerda.receiveShadows = false;
             m_Cuerda.enabled = false;
+
+            m_Nucleo = new GameObject("CuerdaNucleo").AddComponent<LineRenderer>();
+            m_Nucleo.transform.SetParent(go.transform, false);
+            m_Nucleo.useWorldSpace = true;
+            m_Nucleo.positionCount = k_PuntosCuerda;
+            m_Nucleo.sharedMaterial = m_MatNucleo;
+            m_Nucleo.textureMode = LineTextureMode.Tile;
+            m_Nucleo.widthCurve = new AnimationCurve(new Keyframe(0f, 0.018f), new Keyframe(0.5f, 0.028f), new Keyframe(1f, 0.04f));
+            m_Nucleo.numCapVertices = 4;
+            m_Nucleo.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            m_Nucleo.receiveShadows = false;
+            m_Nucleo.enabled = false;
         }
 
         void ActualizarCuerda()
         {
             var f = m_Enganchado;
             if (m_Cuerda == null) return;
-            if (f == null || boquilla == null || materialCuerda == null || m_Motor < 0.02f) { m_Cuerda.enabled = false; m_CuerdaLista = false; return; }
+            if (f == null || boquilla == null || materialCuerda == null || m_Motor < 0.02f) { m_Cuerda.enabled = false; if (m_Nucleo) m_Nucleo.enabled = false; m_CuerdaLista = false; return; }
             m_Cuerda.enabled = true;
 
             Vector3 a = boquilla.position, b = f.transform.position;
@@ -430,6 +468,11 @@ namespace PickABoo.Captura
                 m_PuntosCuerda[i] = m_Cuerdasim[i] + (p1 * Mathf.Sin(u * 15f - t * 22f) + p2 * Mathf.Cos(u * 11f - t * 17f)) * amp * envolvente;
             }
             m_Cuerda.SetPositions(m_PuntosCuerda);
+            if (m_Nucleo) { m_Nucleo.enabled = true; m_Nucleo.SetPositions(m_PuntosCuerda); }
+            // las vetas fluyen hacia la boquilla, más rápido con más succión
+            m_Flujo += Time.deltaTime * (1.2f + 3.5f * m_Motor);
+            if (m_MatCuerda) m_MatCuerda.SetTextureOffset("_BaseMap", new Vector2(m_Flujo, 0f));
+            if (m_MatNucleo) m_MatNucleo.SetTextureOffset("_BaseMap", new Vector2(m_Flujo * 1.7f, 0f));
 
             m_DestelloCuerda = Mathf.MoveTowards(m_DestelloCuerda, 0f, Time.unscaledDeltaTime * 4f);
             Color c = f.EnRemate || f.TironDeRemate ? colorCuerdaRemate : Color.Lerp(colorCuerda, colorCuerdaTensa, f.Tension01);
@@ -439,6 +482,13 @@ namespace PickABoo.Captura
             m_Cuerda.startColor = c;
             m_Cuerda.endColor = c * new Color(1f, 1f, 1f, 0.6f);
             m_Cuerda.widthMultiplier = Mathf.Lerp(1f, 0.55f, f.Tension01);   // más fina cuanto más tensa
+            if (m_Nucleo)
+            {
+                Color n = Color.Lerp(new Color(1f, 1f, 1f, 1f), Color.white * 1.3f, m_DestelloCuerda);
+                n.a = Mathf.Lerp(0.35f, 0.6f, m_Motor);
+                m_Nucleo.startColor = m_Nucleo.endColor = n;
+                m_Nucleo.widthMultiplier = Mathf.Lerp(1f, 0.7f, f.Tension01) * (1f + 0.3f * m_DestelloCuerda);
+            }
         }
 
         /// <summary>
@@ -643,6 +693,7 @@ namespace PickABoo.Captura
             VibracionMando.Pulso(m_Mano, vibracionGanar, perfecto ? 0.16f : 0.12f);
             m_Retroceso = 0.8f;
             m_DestelloCuerda = 1f;
+            if (m_Brillo) m_Brillo.Destello(perfecto ? new Color(1f, 0.85f, 0.3f) : colorCuerda, f.TironEpico ? 0.6f : 0.35f, f.TironEpico);
             m_HolguraExtra = f.TironEpico ? 0.35f : 0.22f;   // la cuerda se afloja de golpe y rebota
             ImpulsoCuerda(Vector3.up, 3f);
             if (m_Sonido)
@@ -684,7 +735,9 @@ namespace PickABoo.Captura
                 if (camaraLenta > 0f) CambiarTiempo(velocidadCamaraLenta, camaraLenta);
             }
             if (m_Salto != null) StopCoroutine(m_Salto);
-            m_Salto = StartCoroutine(SaltoDeposito());
+            Color colorFantasma = f.perfil ? f.perfil.color : Color.white;
+            if (m_Brillo) m_Brillo.Destello(colorCaptura, remate ? 1f : 0.8f, true);
+            m_Salto = StartCoroutine(SaltoDeposito(colorFantasma));
             Debug.Log($"[Boocatcher] ¡Capturado {Nombre(f)}! Combo máximo {f.ComboMaximo}. Total: {Capturados}");
         }
 
@@ -752,9 +805,10 @@ namespace PickABoo.Captura
 
         static string Nombre(FantasmaCapturable f) => f.perfil ? f.perfil.nombre : f.name;
 
-        IEnumerator SaltoDeposito()
+        IEnumerator SaltoDeposito(Color colorFantasma)
         {
             yield return new WaitForSeconds(0.3f);   // cuando el fantasma termina de entrar
+            if (m_Brillo) m_Brillo.AgregarBolita(colorFantasma);
             VibracionMando.Pulso(m_Mano, 0.4f, 0.05f);
             const float dur = 0.35f;
             for (float t = 0; t < dur; t += Time.deltaTime)

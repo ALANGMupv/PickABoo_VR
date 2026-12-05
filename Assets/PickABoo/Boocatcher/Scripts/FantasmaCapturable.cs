@@ -37,6 +37,22 @@ namespace PickABoo.Captura
         [Tooltip("Giro extra si el modelo no mira hacia su +Z (90 o -90 si mira de lado)")]
         public float giroModelo = 90f;
 
+        [Header("Aspecto")]
+        [Tooltip("SOLO para modelos sin material propio (el provisional): sustituye todos sus materiales. Dejar vacío con los modelos definitivos")]
+        public Material materialCuerpo;
+        [Tooltip("Los materiales más oscuros que esto (ojos, boca) no se sustituyen")]
+        [Range(0, 1)] public float umbralCara = 0.12f;
+        [Tooltip("Las piezas con este nombre (o dentro de un grupo con este nombre) se pintan de colorDientes")]
+        public string nombreDientes = "DIENTES";
+        [Tooltip("...o con este material (al importar, Unity aplana los grupos de Maya: los dientes del provisional usan 'lambert2')")]
+        public string materialDientes = "lambert2";
+        public Color colorDientes = new Color(0.78f, 0.1f, 0.14f);
+        [Tooltip("Borde de luz de ectoplasma (shader PickABoo/Encantado, p. ej. Aura_Ectoplasma). Brilla más cuanto más débil está")]
+        public Material materialAura;
+        [Tooltip("Intensidad del borde en reposo")]
+        public float auraBase = 0.5f;
+        static bool m_PrimeraVez = true;
+
         const float k_MetrosPorClic = 0.03f;
         const float k_SueloPasivo = 0.03f;   // aspirar sin más no lo captura: hace falta el remate
 
@@ -95,6 +111,13 @@ namespace PickABoo.Captura
         Vector3 m_PosVisual, m_VelVisual;
         bool m_VisualListo;
         SonidoFantasma m_Voz;
+        // brillo: cuanto más débil, más se ilumina; destello al ganarle un tirón
+        Renderer[] m_Renderers;
+        Color[][] m_EmisionOriginal;   // el brillo que ya traía el material (no se pierde)
+        MaterialPropertyBlock m_MpbBrillo;
+        float m_Destello;
+        Material m_Aura;
+        static readonly int k_Emision = Shader.PropertyToID("_EmissionColor");
 
         void OnEnable() => Activos.Add(this);
         void OnDisable() => Activos.Remove(this);
@@ -105,17 +128,69 @@ namespace PickABoo.Captura
             m_FaseFlotar = Random.value * 10f;
             m_LadoFijo = Random.value < 0.5f ? -1f : 1f;
             if (Camera.main) m_Camara = Camera.main.transform;
+            m_SoloCuerpo.Clear();
+            Material matDientes = null;
+            if (materialCuerpo != null)
+                foreach (var r in GetComponentsInChildren<Renderer>())
+                {
+                    if (EsDientes(r))
+                    {
+                        // dientes rojos (como en el tráiler); no se tiñen con el color del fantasma
+                        if (matDientes == null)
+                        {
+                            matDientes = new Material(materialCuerpo) { name = "Dientes" };
+                            matDientes.SetColor("_BaseColor", colorDientes);
+                            matDientes.SetColor("_EmissionColor", colorDientes * 0.15f);
+                        }
+                        var md = new Material[r.sharedMaterials.Length];
+                        for (int i = 0; i < md.Length; i++) md[i] = matDientes;
+                        r.sharedMaterials = md;
+                        m_SinTinte.Add(r);
+                        continue;
+                    }
+                    // solo el cuerpo: los materiales oscuros (ojos, boca) se quedan como estaban
+                    var mats = r.sharedMaterials;
+                    for (int i = 0; i < mats.Length; i++)
+                    {
+                        var m = mats[i];
+                        Color c = m != null && m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor")
+                                : m != null && m.HasProperty("_Color") ? m.GetColor("_Color") : Color.white;
+                        float brillo = c.r * 0.3f + c.g * 0.59f + c.b * 0.11f;
+                        bool cara = brillo < umbralCara;
+                        if (m_PrimeraVez) Debug.Log($"[Fantasma] pieza '{r.name}' material {i} '{(m ? m.name : "-")}' color {c} → {(cara ? "se queda (cara)" : "cuerpo")}");
+                        if (!cara) { mats[i] = materialCuerpo; m_SoloCuerpo.Add(r); }
+                        else m_SinTinte.Add(r);
+                    }
+                    r.sharedMaterials = mats;
+                }
+            m_PrimeraVez = false;
             if (perfil != null)
             {
                 m_EscalaBase = perfil.altura / Mathf.Max(0.01f, alturaModelo);
                 transform.localScale = Vector3.one * m_EscalaBase;
                 Tintar(perfil.color);
             }
+            PrepararBrillo();
             if (!GetComponent<IndicadoresFantasma>()) gameObject.AddComponent<IndicadoresFantasma>();
             m_Voz = GetComponent<SonidoFantasma>();
             if (!m_Voz) m_Voz = gameObject.AddComponent<SonidoFantasma>();
             // los grandes, más graves
             if (perfil != null) m_Voz.tono = Mathf.Lerp(1.35f, 0.75f, Mathf.InverseLerp(0.55f, 1.1f, perfil.altura));
+        }
+
+        // piezas que no se tiñen (dientes, ojos) y piezas del cuerpo (las únicas con borde de luz si hay material provisional)
+        readonly HashSet<Renderer> m_SinTinte = new HashSet<Renderer>();
+        readonly HashSet<Renderer> m_SoloCuerpo = new HashSet<Renderer>();
+
+        bool EsDientes(Renderer r)
+        {
+            if (!string.IsNullOrEmpty(materialDientes))
+                foreach (var m in r.sharedMaterials)
+                    if (m != null && m.name.Equals(materialDientes, StringComparison.OrdinalIgnoreCase)) return true;
+            if (string.IsNullOrEmpty(nombreDientes)) return false;
+            for (var t = r.transform; t != null && t != transform; t = t.parent)
+                if (t.name.IndexOf(nombreDientes, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            return false;
         }
 
         void Tintar(Color c)
@@ -124,6 +199,7 @@ namespace PickABoo.Captura
             var mpb = new MaterialPropertyBlock();
             foreach (var r in GetComponentsInChildren<Renderer>())
             {
+                if (m_SinTinte.Contains(r)) continue;
                 for (int i = 0; i < r.sharedMaterials.Length; i++)
                 {
                     var m = r.sharedMaterials[i];
@@ -133,6 +209,117 @@ namespace PickABoo.Captura
                     r.SetPropertyBlock(mpb, i);
                 }
             }
+        }
+
+        Color Tinte => perfil == null || (perfil.color.r > 0.95f && perfil.color.g > 0.95f && perfil.color.b > 0.95f)
+            ? new Color(0.55f, 1f, 0.9f) : perfil.color;
+
+        void PrepararBrillo()
+        {
+            m_MpbBrillo = new MaterialPropertyBlock();
+            m_Renderers = GetComponentsInChildren<Renderer>();
+            m_EmisionOriginal = new Color[m_Renderers.Length][];
+            for (int r = 0; r < m_Renderers.Length; r++)
+            {
+                var mats = m_Renderers[r].materials;   // copias: activar la emisión no toca el material original
+                m_EmisionOriginal[r] = new Color[mats.Length];
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var m = mats[i];
+                    if (m == null || !m.HasProperty(k_Emision)) continue;
+                    m_EmisionOriginal[r][i] = m.IsKeywordEnabled("_EMISSION") ? m.GetColor(k_Emision) : Color.black;
+                    m.EnableKeyword("_EMISSION");
+                    m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                }
+            }
+            CrearAura();
+        }
+
+        // Duplica cada malla con el material del aura (borde de luz), igual que ObjetoEncantado en el menú.
+        void CrearAura()
+        {
+            if (materialAura == null) return;
+            m_Aura = new Material(materialAura) { name = "Aura_" + name };
+            m_Aura.SetColor("_Color", Tinte * 1.2f);
+            m_Aura.SetFloat("_Intensidad", auraBase);
+            m_Aura.SetFloat("_Realce", 0f);
+            m_Aura.SetFloat("_AmplitudPulso", 0f);   // sin pulso propio: solo cambia cuando pasa algo
+            m_Aura.SetFloat("_Potencia", 3f);       // borde más fino
+            foreach (var mf in GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf.sharedMesh == null || mf.name.StartsWith("Aura")) continue;
+                // con el material provisional, el borde solo en el cuerpo (no en ojos ni dientes)
+                if (materialCuerpo != null && !m_SoloCuerpo.Contains(mf.GetComponent<Renderer>())) continue;
+                var capa = new GameObject("Aura_" + mf.name);
+                capa.transform.SetParent(mf.transform, false);
+                // un pelín más grande desde su centro: no queda pegada a la malla (eso hacía que parpadeara)
+                const float inflar = 1.025f;
+                Vector3 centro = mf.sharedMesh.bounds.center;
+                capa.transform.localScale = Vector3.one * inflar;
+                capa.transform.localPosition = centro - centro * inflar;
+                capa.AddComponent<MeshFilter>().sharedMesh = mf.sharedMesh;
+                var cr = capa.AddComponent<MeshRenderer>();
+                var mats = new Material[mf.sharedMesh.subMeshCount];
+                for (int i = 0; i < mats.Length; i++) mats[i] = m_Aura;
+                cr.sharedMaterials = mats;
+                cr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                cr.receiveShadows = false;
+            }
+            foreach (var sm in GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (sm.sharedMesh == null || sm.name.StartsWith("Aura")) continue;
+                var capa = new GameObject("Aura_" + sm.name);
+                capa.transform.SetParent(sm.transform.parent, false);
+                var cs = capa.AddComponent<SkinnedMeshRenderer>();
+                cs.sharedMesh = sm.sharedMesh;
+                cs.bones = sm.bones;
+                cs.rootBone = sm.rootBone;
+                var mats = new Material[sm.sharedMesh.subMeshCount];
+                for (int i = 0; i < mats.Length; i++) mats[i] = m_Aura;
+                cs.sharedMaterials = mats;
+                cs.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+        }
+
+        /// <summary>
+        /// El brillo va sobre todo en el borde (aura): más débil = borde más intenso, destello al ganarle un tirón,
+        /// late en el remate y se enciende al tragárselo. El cuerpo apenas cambia (así no se ve lavado).
+        /// </summary>
+        void ActualizarBrillo(float extra = 0f)
+        {
+            if (m_Renderers == null || perfil == null) return;
+            m_Destello = Mathf.MoveTowards(m_Destello, 0f, Time.unscaledDeltaTime * 4f);
+            float vencido = 1f - Resistencia01;
+            float realce = Mathf.Pow(vencido, 1.5f) * 1.0f + m_Destello * 1.2f + extra * 3f;
+            if (EnRemate) realce += 0.5f + 0.3f * Mathf.Sin(Time.time * 4f);   // late despacio
+            if (m_Aura) m_Aura.SetFloat("_Realce", realce);
+
+            // con aura: toque mínimo en el cuerpo. Sin aura (versión anterior): el cuerpo entero brilla al debilitarse
+            float b;
+            if (m_Aura) b = m_Destello * 0.15f + extra * 0.4f;
+            else
+            {
+                b = Mathf.Pow(vencido, 1.5f) * 0.3f + m_Destello * 0.45f + extra * 0.7f;
+                if (EnRemate) b += 0.12f + 0.12f * Mathf.Sin(Time.time * 10f);
+            }
+            Color emision = Color.Lerp(Tinte, Color.white, 0.4f) * b;
+            for (int k = 0; k < m_Renderers.Length; k++)
+            {
+                var r = m_Renderers[k];
+                if (r == null) continue;
+                for (int i = 0; i < r.sharedMaterials.Length; i++)
+                {
+                    r.GetPropertyBlock(m_MpbBrillo, i);
+                    Color original = i < m_EmisionOriginal[k].Length ? m_EmisionOriginal[k][i] : Color.black;
+                    m_MpbBrillo.SetColor(k_Emision, original + emision);
+                    r.SetPropertyBlock(m_MpbBrillo, i);
+                }
+            }
+        }
+
+        void OnDestroy()
+        {
+            if (m_Aura) Destroy(m_Aura);
         }
 
         /// <summary>El Boocatcher lo llama cada frame que lo está aspirando.</summary>
@@ -189,6 +376,7 @@ namespace PickABoo.Captura
 
             ActualizarExpresion();
             Mover(s, dt);
+            ActualizarBrillo();
         }
 
         // ---------------------------------------------------------------- tirones
@@ -309,6 +497,7 @@ namespace PickABoo.Captura
             Recoger(0.35f * Vector3.Distance(m_Ancla, m_Boquilla.position));   // sale despedido hacia la boquilla
             m_Arrastre = Mathf.Min(perfil.arrastreMaximo, m_Arrastre + 0.2f);
             m_Hinchar = -0.35f;                                                 // aplastado del golpe
+            m_Destello = 1f;
             if (m_Boquilla != null) m_VelVisual += (m_Boquilla.position - transform.position).normalized * (TironEpico ? 8.5f : 6.5f);   // latigazo hacia ti
             if (m_Voz) m_Voz.Quejido();
             CambiarFase(FaseTiron.Mareado);
@@ -475,6 +664,7 @@ namespace PickABoo.Captura
                 transform.position = Vector3.Lerp(p0, destino, k2);
                 transform.localScale = Vector3.one * m_EscalaBase * Mathf.Lerp(1f, 0.05f, k2);
                 m_Estiramiento = Mathf.Lerp(e0, 3f, k);
+                ActualizarBrillo(0.7f * k);
                 Orientar();
                 yield return null;
             }
