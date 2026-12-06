@@ -19,7 +19,8 @@ namespace PickABoo.Captura
 
         FantasmaCapturable m_F;
         Transform m_Raiz, m_Camara;
-        TextMeshPro m_Exclamacion, m_Jala;
+        TextMeshPro m_Exclamacion, m_Jala, m_Ayuda;
+        float m_TEsperandoBrazo;
         Transform[] m_Estrellas, m_Gotas;
         LineRenderer m_Halo;
         bool m_AvisandoAntes;
@@ -35,6 +36,7 @@ namespace PickABoo.Captura
             m_Exclamacion.text = "!";
             m_Jala = TextoFlotante.CrearTexto("Tira", m_Raiz, 1.6f, Color.white);
             m_Jala.text = "¡TIRA!";
+            m_Ayuda = TextoFlotante.CrearTexto("Ayuda", m_Raiz, 1.3f, Color.white);
 
             m_Estrellas = new Transform[3];
             for (int i = 0; i < 3; i++) m_Estrellas[i] = Bolita("Estrella", 0.045f, k_Amarillo * 2f);
@@ -84,6 +86,7 @@ namespace PickABoo.Captura
         {
             if (m_Exclamacion) m_Exclamacion.gameObject.SetActive(false);
             if (m_Jala) m_Jala.gameObject.SetActive(false);
+            if (m_Ayuda) m_Ayuda.gameObject.SetActive(false);
             if (m_Estrellas != null) foreach (var e in m_Estrellas) e.gameObject.SetActive(false);
             if (m_Gotas != null) foreach (var g in m_Gotas) g.gameObject.SetActive(false);
             if (m_Halo) m_Halo.enabled = false;
@@ -152,6 +155,36 @@ namespace PickABoo.Captura
                 m_Jala.transform.position = baseTextos;
                 m_Jala.transform.rotation = mirar;
                 m_Jala.transform.localScale = Vector3.one * (fuerte ? 1.2f : 1f) * (1f + 0.15f * Mathf.Abs(Mathf.Sin(t * 12f)));
+            }
+
+            // ayudas para entender el gesto
+            m_TEsperandoBrazo = m_F.EsperandoBrazo ? m_TEsperandoBrazo + Time.deltaTime : 0f;
+            float ahora = Time.unscaledTime;
+            string ayuda = null; Color colorAyuda = Color.white; Vector3 posAyuda = baseTextos;
+            if (tirando && ahora - m_F.TiempoTiroMal < 0.9f)
+            {
+                ayuda = "¡HACIA TI!"; colorAyuda = new Color(0.55f, 1f, 0.95f);
+                posAyuda = baseTextos - Vector3.up * 0.16f;                               // debajo del "¡TIRA!"
+            }
+            else if (aviso && ahora - m_F.TiempoTiroAntes < 0.9f)
+            {
+                ayuda = "¡ESPERA!"; colorAyuda = new Color(1f, 0.75f, 0.3f);              // donde saldrá el "¡TIRA!"
+            }
+            else if (m_TEsperandoBrazo > 0.35f)
+            {
+                ayuda = "¡ESTIRA EL BRAZO!"; colorAyuda = new Color(0.7f, 0.95f, 1f);
+                // se mueve hacia el fantasma (lejos de ti): el gesto que tienes que hacer
+                Vector3 alFantasma = haciaJugador.sqrMagnitude > 0f ? -haciaJugador.normalized : Vector3.zero;
+                posAyuda = baseTextos + alFantasma * (0.08f * Mathf.Repeat(t * 1.5f, 1f));
+            }
+            m_Ayuda.gameObject.SetActive(ayuda != null);
+            if (ayuda != null)
+            {
+                m_Ayuda.text = ayuda;
+                m_Ayuda.color = colorAyuda;
+                m_Ayuda.transform.position = posAyuda;
+                m_Ayuda.transform.rotation = mirar;
+                m_Ayuda.transform.localScale = Vector3.one * (1f + 0.08f * Mathf.Sin(t * 10f));
             }
 
             // estrellas girando cuando está mareado

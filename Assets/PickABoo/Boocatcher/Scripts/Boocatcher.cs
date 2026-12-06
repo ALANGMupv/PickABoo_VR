@@ -91,6 +91,16 @@ namespace PickABoo.Captura
         public int Capturados { get; private set; }
         /// <summary>Velocidad de la mano que la sostiene (m/s), suavizada.</summary>
         public Vector3 VelocidadMano { get; private set; }
+        /// <summary>Cuánto está estirado el brazo hacia el fantasma enganchado (m, desde la cabeza).</summary>
+        public float Alcance { get; private set; } = 1f;
+        /// <summary>El arma está pegada al cuerpo: no queda recorrido para tirar.</summary>
+        public bool BrazoRecogido { get; private set; }
+
+        [Header("Ayudas para entenderlo")]
+        [Tooltip("Por debajo de esta distancia cabeza→arma (hacia el fantasma) el brazo cuenta como recogido")]
+        public float alcanceMinimo = 0.3f;
+        float m_TVibrarEstira, m_TTiroAntes = -10f;
+        GuiaTiron m_Guia;
         /// <summary>Potencia real del motor (0-1).</summary>
         public float Motor01 => m_Motor;
 
@@ -232,6 +242,7 @@ namespace PickABoo.Captura
 
             if (m_Enganchado != null && m_Enganchado.EstadoActual != FantasmaCapturable.Estado.Libre
                                      && m_Enganchado.EstadoActual != FantasmaCapturable.Estado.Atrapado) m_Enganchado = null;
+            MedirAlcance();
 
             FantasmaCapturable objetivo = null;
             float centrado = 0f;
@@ -267,6 +278,13 @@ namespace PickABoo.Captura
                 VibracionMando.Continuo(m_Mano, amp);
             }
             else if (m_Motor > 0.02f) VibracionMando.Continuo(m_Mano, m_Motor * vibracionMotor);
+            // esperando a que estires el brazo: toques suaves
+            if (m_Enganchado != null && m_Enganchado.EsperandoBrazo)
+            {
+                m_TVibrarEstira -= Time.unscaledDeltaTime;
+                if (m_TVibrarEstira <= 0f) { m_TVibrarEstira = 0.8f; VibracionMando.Pulso(m_Mano, 0.2f, 0.05f); }
+            }
+            else m_TVibrarEstira = 0.4f;
 
             // aspecto
             m_Barra = m_Enganchado != null ? m_Enganchado.Resistencia01 : Mathf.MoveTowards(m_Barra, 1f, dt * 2f);
@@ -274,6 +292,8 @@ namespace PickABoo.Captura
             PintarCono(m_Visibilidad);
             PintarBarra(m_Barra);
             ActualizarCuerda();
+            if (m_Guia == null) m_Guia = new GuiaTiron(transform, materialCuerda);
+            m_Guia.Actualizar(m_Enganchado != null && m_Cuerda != null && m_Cuerda.enabled ? m_Enganchado : null, m_PuntosCuerda);
             ActualizarParticulas(dt);
             ActualizarCombo();
             if (m_Brillo) m_Brillo.Actualizar(m_Motor);
@@ -285,6 +305,35 @@ namespace PickABoo.Captura
         }
 
         void LateUpdate() => ActualizarPeso(Time.deltaTime);
+
+        /// <summary>Distancia horizontal cabeza→arma en dirección al fantasma enganchado, con histéresis.</summary>
+        void MedirAlcance()
+        {
+            var cam = Camera.main;
+            if (m_Enganchado == null || m_Mano == null || cam == null) { BrazoRecogido = false; Alcance = 1f; return; }
+            Vector3 cabeza = cam.transform.position;
+            Vector3 haciaFantasma = m_Enganchado.transform.position - cabeza; haciaFantasma.y = 0f;
+            if (haciaFantasma.sqrMagnitude < 0.0001f) return;
+            Vector3 arma = transform.position - cabeza; arma.y = 0f;
+            Alcance = Vector3.Dot(arma, haciaFantasma.normalized);
+            if (BrazoRecogido) BrazoRecogido = Alcance < alcanceMinimo + 0.08f;
+            else BrazoRecogido = Alcance < alcanceMinimo;
+        }
+
+        /// <summary>Tiró antes de tiempo o hacia otro lado: dos toques flojitos y rápidos (distintos del aviso).</summary>
+        public void TiroAntes()
+        {
+            if (Time.unscaledTime - m_TTiroAntes < 0.6f) return;
+            m_TTiroAntes = Time.unscaledTime;
+            StartCoroutine(DobleToqueFlojo());
+        }
+
+        IEnumerator DobleToqueFlojo()
+        {
+            VibracionMando.Pulso(m_Mano, 0.22f, 0.025f);
+            yield return new WaitForSecondsRealtime(0.06f);
+            VibracionMando.Pulso(m_Mano, 0.22f, 0.025f);
+        }
 
         void MedirMano(float dt)
         {
@@ -508,6 +557,7 @@ namespace PickABoo.Captura
             // tensa = recta; en calma o tras ganar un tirón, floja (cuelga y rebota)
             float tensa = Mathf.Max(f.Tension01, f.Tirando ? 0.8f * (1f - f.ProgresoContra) : 0f);
             m_HolguraExtra = Mathf.MoveTowards(m_HolguraExtra, 0f, dt * 0.9f);
+            if (f.EsperandoBrazo) m_HolguraExtra = Mathf.Max(m_HolguraExtra, 0.05f);   // floja: no hay tensión hasta que estiras
             float holgura = Mathf.Lerp(1.015f, 1.0f, tensa) + m_HolguraExtra;
             float segmento = Vector3.Distance(a, b) * holgura / (n - 1);
             Vector3 gravedad = Vector3.down * 1.2f * (1f - tensa);

@@ -60,6 +60,14 @@ namespace PickABoo.Captura
         /// <summary>Cuánto llevas ganado del tirón actual (0-1).</summary>
         public float ProgresoContra { get; private set; }
         public bool Tirando => m_Fase == FaseTiron.Tirando;
+        /// <summary>En calma esperando a que el jugador vuelva a estirar el brazo (si lo tiene recogido no hay tirones).</summary>
+        public bool EsperandoBrazo => m_Fase == FaseTiron.Calma && EstadoActual == Estado.Atrapado && m_Captor != null && m_Captor.BrazoRecogido;
+        /// <summary>Momento (tiempo real) en que tiró antes de tiempo, durante el "!".</summary>
+        public float TiempoTiroAntes { get; private set; } = -10f;
+        /// <summary>Momento (tiempo real) en que movió el arma fuerte pero no hacia sí durante el "¡TIRA!".</summary>
+        public float TiempoTiroMal { get; private set; } = -10f;
+        /// <summary>Tirones ganados en toda la sesión (para que las ayudas se vayan haciendo discretas).</summary>
+        public static int TironesGanadosSesion;
         /// <summary>Boquilla del Boocatcher que lo está aspirando (null si nadie).</summary>
         public Transform Boquilla => m_Boquilla;
         public bool Avisando => m_Fase == FaseTiron.Aviso;
@@ -108,6 +116,7 @@ namespace PickABoo.Captura
         Vector3 m_PosVisual, m_VelVisual;
         bool m_VisualListo;
         SonidoFantasma m_Voz;
+        float m_TMal;
         AnimacionFantasma m_Anim;
         GestosFantasma m_Gestos;
 
@@ -327,6 +336,8 @@ namespace PickABoo.Captura
                 case FaseTiron.Calma:
                     Tension01 = Mathf.MoveTowards(Tension01, 0f, 0.15f * dt);
                     if (succion > 0f) Recoger(0.2f * succion * dt);
+                    // con el brazo recogido no hay recorrido para tirar: espera a que lo estires (y luego un respiro)
+                    if (m_Captor != null && m_Captor.BrazoRecogido) m_TFase = Mathf.Min(m_TFase, m_ProximoTiron - 0.45f);
                     if (m_TFase >= m_ProximoTiron)
                     {
                         TironDeRemate = EnRemate;
@@ -343,6 +354,16 @@ namespace PickABoo.Captura
                     break;
 
                 case FaseTiron.Aviso:
+                    // tira antes de tiempo: "¡ESPERA!"
+                    if (m_Captor != null && m_Boquilla != null)
+                    {
+                        Vector3 ejeA = (transform.position - m_Boquilla.position).normalized;
+                        if (Vector3.Dot(m_Captor.VelocidadMano, -ejeA) > 0.8f && Time.unscaledTime - TiempoTiroAntes > 1f)
+                        {
+                            TiempoTiroAntes = Time.unscaledTime;
+                            m_Captor.TiroAntes();
+                        }
+                    }
                     if (m_TFase >= DuracionAviso)
                     {
                         CambiarFase(FaseTiron.Tirando);
@@ -370,6 +391,14 @@ namespace PickABoo.Captura
                             m_MetrosProximoClic += k_MetrosPorClic;
                             m_Captor?.ClicProgreso(this, ProgresoContra);
                         }
+                    }
+                    // mueve el arma con fuerza pero no hacia sí: "¡HACIA TI!"
+                    if (m_Captor != null)
+                    {
+                        Vector3 vm = m_Captor.VelocidadMano;
+                        float rapidez = vm.magnitude;
+                        if (rapidez > 0.9f && Vector3.Dot(vm, -eje) < 0.35f * rapidez) m_TMal += dt; else m_TMal = 0f;
+                        if (m_TMal > 0.15f && Time.unscaledTime - TiempoTiroMal > 1.2f) { TiempoTiroMal = Time.unscaledTime; m_Captor.TiroAntes(); }
                     }
                     if (ProgresoContra >= 1f) { GanarTiron(m_TFase <= perfil.ventanaPerfecto * (TironEpico ? 1.5f : 1f)); break; }
 
@@ -415,6 +444,7 @@ namespace PickABoo.Captura
         void GanarTiron(bool perfecto)
         {
             TironesGanados++;
+            TironesGanadosSesion++;
             if (perfecto) { Perfectos++; Combo++; ComboMaximo = Mathf.Max(ComboMaximo, Combo); }
             Tension01 = 0f;
             bool remate = TironDeRemate;
