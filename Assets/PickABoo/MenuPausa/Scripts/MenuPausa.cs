@@ -53,6 +53,10 @@ namespace PickABoo.MenuPausa
             selectorGiro.Cambio += i => GestorPreferencias.GiroContinuo = i == 1;
             interruptorMareo.onValueChanged.AddListener(v => GestorPreferencias.ReducirMareo = v);
 
+            // se pinta por encima de todo: si el jugador está pegado a una pared o ventana,
+            // el menú (a "distancia" de él) quedaría al otro lado y no se vería
+            if (!GetComponent<RenderizarEncima>()) gameObject.AddComponent<RenderizarEncima>();
+
             grupo.alpha = 0;
             grupo.gameObject.SetActive(false);
         }
