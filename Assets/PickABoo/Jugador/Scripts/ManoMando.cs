@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
@@ -8,27 +7,24 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 namespace PickABoo.Jugador
 {
     /// <summary>
-    /// Muestra una mano en lugar del modelo del mando. Los dedos se cierran según lo que aprietas
-    /// (índice con el gatillo, el resto con el agarre) y, al sostener algo, se cierran solo hasta tocar
-    /// su superficie, sin atravesarlo. Los objetos con <see cref="AgarreMano"/> se colocan apoyados en la palma.
-    /// Va en el GameObject del mando (Left/Right Controller).
+    /// Complemento de la mano del jugador. Los dedos los mueve el Animator de la mano (Blend Tree Grip/Trigger
+    /// con <see cref="AnimateHandOnInput"/>, como en el PDF del profesor); este script, al sostener algo,
+    /// mantiene la mano cerrada y frena cada dedo justo al tocar la superficie del objeto para no atravesarlo.
+    /// Los objetos con <see cref="AgarreMano"/> se colocan apoyados en la palma.
+    /// Va en el GameObject del mando (Left/Right Controller); la mano es hija de su Controller Visual.
     /// </summary>
+    [DefaultExecutionOrder(100)] // después de AnimateHandOnInput, para poder forzar el Grip al sostener
     public class ManoMando : MonoBehaviour
     {
         public bool derecha = true;
-        [Tooltip("Modelo de mano con huesos (LeftHand/RightHand.fbx)")]
-        public GameObject modeloMano;
-        public Material material;
+        [Tooltip("Mano de la escena (LeftHand/RightHand) con su Animator")]
+        public Transform mano;
         [Tooltip("Modelo del mando que se oculta")]
         public GameObject visualMando;
         public NearFarInteractor interactor;
-        [Header("Colocación respecto al mando")]
-        public Vector3 posicion = new Vector3(0.01f, -0.025f, -0.035f);
-        public Vector3 rotacion = new Vector3(15f, 0f, -80f);
+        [Tooltip("Parámetro del Animator que cierra la mano")]
+        public string parametroGrip = "Grip";
         [Header("Dedos")]
-        [Range(0, 1)] public float reposo = 0.3f;
-        [Range(0, 1)] public float sujetando = 1f;
-        public float velocidad = 14f;
         [Tooltip("Distancia mínima entre los dedos y el objeto sostenido")]
         public float holguraDedos = 0.006f;
         [Tooltip("Grosor de la piel desde el hueso de la palma hasta su superficie")]
@@ -36,12 +32,11 @@ namespace PickABoo.Jugador
         [Tooltip("Tiempo que tarda un objeto en llegar a la palma")]
         public float tiempoLlegada = 0.12f;
 
-        InputAction m_Gatillo, m_Agarre;
+        Animator m_Animator;
         Transform[][] m_Dedos;       // [dedo][articulación]
         Transform[][] m_Puntos;      // puntos de cada dedo que no pueden entrar en el objeto
-        Quaternion[][] m_Iniciales;
-        readonly float[] m_Cierre = new float[5];
-        GameObject m_Mano;
+        Quaternion[][] m_Abierta;    // pose abierta (la del modelo)
+        readonly Quaternion[] m_Animada = new Quaternion[3];
         Transform m_Palma;
 
         // objeto sostenido
@@ -53,44 +48,30 @@ namespace PickABoo.Jugador
         readonly List<Collider> m_Colisiones = new List<Collider>();
         readonly Dictionary<Collider, bool> m_EraTrigger = new Dictionary<Collider, bool>();
 
-        static readonly float[] k_Angulos = { 70f, 85f, 45f };
-        static readonly float[] k_AngulosPulgar = { 20f, 35f, 40f };
         static readonly string[] k_Nombres = { "Thumb", "Index", "Middle", "Ring", "Little" };
 
         public bool Sostiene(Object o) => m_Objeto != null && (m_Objeto == o || m_Objeto.gameObject == o);
 
         void Awake()
         {
-            string mano = derecha ? "RightHand" : "LeftHand";
-            m_Gatillo = new InputAction("Gatillo", InputActionType.Value, "<XRController>{" + mano + "}/{Trigger}");
-            m_Agarre = new InputAction("Agarre", InputActionType.Value, "<XRController>{" + mano + "}/{Grip}");
-
-            m_Mano = Instantiate(modeloMano, transform, false);
-            m_Mano.name = "Mano";
-            m_Mano.transform.localPosition = posicion;
-            m_Mano.transform.localRotation = Quaternion.Euler(derecha ? rotacion : new Vector3(rotacion.x, -rotacion.y, -rotacion.z));
-            foreach (var r in m_Mano.GetComponentsInChildren<SkinnedMeshRenderer>())
-            {
-                if (material) r.sharedMaterial = material;
-                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                r.updateWhenOffscreen = true;
-            }
+            if (mano == null) { Debug.LogError("ManoMando: falta asignar la mano", this); enabled = false; return; }
+            m_Animator = mano.GetComponentInChildren<Animator>();
             if (visualMando) visualMando.SetActive(false);
 
             string p = derecha ? "R_" : "L_";
-            m_Palma = Buscar(m_Mano.transform, p + "Palm");
-            m_Dedos = new Transform[5][]; m_Iniciales = new Quaternion[5][]; m_Puntos = new Transform[5][];
+            m_Palma = Buscar(mano, p + "Palm");
+            m_Dedos = new Transform[5][]; m_Abierta = new Quaternion[5][]; m_Puntos = new Transform[5][];
             for (int d = 0; d < 5; d++)
             {
                 string[] art = d == 0 ? new[] { "Metacarpal", "Proximal", "Distal" } : new[] { "Proximal", "Intermediate", "Distal" };
-                m_Dedos[d] = new Transform[3]; m_Iniciales[d] = new Quaternion[3];
+                m_Dedos[d] = new Transform[3]; m_Abierta[d] = new Quaternion[3];
                 for (int a = 0; a < 3; a++)
                 {
-                    var t = Buscar(m_Mano.transform, p + k_Nombres[d] + art[a]);
+                    var t = Buscar(mano, p + k_Nombres[d] + art[a]);
                     m_Dedos[d][a] = t;
-                    m_Iniciales[d][a] = t ? t.localRotation : Quaternion.identity;
+                    m_Abierta[d][a] = t ? t.localRotation : Quaternion.identity;
                 }
-                var punta = Buscar(m_Mano.transform, p + k_Nombres[d] + "Tip");
+                var punta = Buscar(mano, p + k_Nombres[d] + "Tip");
                 m_Puntos[d] = new[] { m_Dedos[d][1], m_Dedos[d][2], punta };
             }
 
@@ -107,10 +88,6 @@ namespace PickABoo.Jugador
             foreach (Transform c in t) { var r = Buscar(c, nombre); if (r) return r; }
             return null;
         }
-
-        void OnEnable() { m_Gatillo.Enable(); m_Agarre.Enable(); if (m_Mano) m_Mano.SetActive(true); }
-        void OnDisable() { m_Gatillo.Disable(); m_Agarre.Disable(); }
-        void OnDestroy() { m_Gatillo.Dispose(); m_Agarre.Dispose(); }
 
         // ---------- sostener ----------
 
@@ -198,13 +175,13 @@ namespace PickABoo.Jugador
 
         // ---------- dedos ----------
 
-        void AplicarDedo(int d, float cierre)
+        // Mezcla cada articulación del dedo entre la pose abierta (0) y la que ha puesto el Animator (1)
+        void AplicarDedo(int d, float k)
         {
-            var angulos = d == 0 ? k_AngulosPulgar : k_Angulos;
             for (int a = 0; a < 3; a++)
             {
                 var t = m_Dedos[d][a];
-                if (t) t.localRotation = m_Iniciales[d][a] * Quaternion.Euler(angulos[a] * cierre, 0, 0);
+                if (t) t.localRotation = Quaternion.Slerp(m_Abierta[d][a], m_Animada[a], k);
             }
         }
 
@@ -223,47 +200,37 @@ namespace PickABoo.Jugador
             return false;
         }
 
-        // Cierra el dedo hasta "objetivo" pero se detiene en cuanto tocaría el objeto sostenido.
-        float CierreSinAtravesar(int d, float objetivo)
+        // Deja el dedo como lo animó el Animator, salvo que atraviese el objeto: entonces lo abre lo justo.
+        void FrenarDedo(int d)
         {
-            if (m_Colisiones.Count == 0) return objetivo;
-            AplicarDedo(d, objetivo);
-            if (!Toca(d)) return objetivo;
-            float lo = 0f, hi = objetivo;
+            for (int a = 0; a < 3; a++) m_Animada[a] = m_Dedos[d][a] ? m_Dedos[d][a].localRotation : Quaternion.identity;
+            if (!Toca(d)) return;
+            float lo = 0f, hi = 1f;
             AplicarDedo(d, 0f);
-            if (Toca(d)) return 0f;
+            if (Toca(d)) return; // ya toca abierto: se queda abierto
             for (int i = 0; i < 6; i++)
             {
                 float mid = (lo + hi) * 0.5f;
                 AplicarDedo(d, mid);
                 if (Toca(d)) hi = mid; else lo = mid;
             }
-            return lo;
+            AplicarDedo(d, lo);
         }
 
+        void Update()
+        {
+            // sosteniendo algo la mano se mantiene cerrada aunque se suelte el botón (p. ej. objeto fijado)
+            if (m_Objeto != null && m_Animator) m_Animator.SetFloat(parametroGrip, 1f);
+        }
+
+        // LateUpdate: el Animator ya ha colocado los dedos este frame
         void LateUpdate()
         {
             ColocarObjeto();
-            if (m_Objeto != null) ActualizarColisiones();
-
-            float gatillo = m_Gatillo.ReadValue<float>();
-            float agarre = m_Agarre.ReadValue<float>();
-            bool sujeta = m_Objeto != null;
-
-            float resto = Mathf.Max(reposo, agarre, sujeta ? sujetando : 0f);
-            float indice = Mathf.Max(reposo * 0.6f, gatillo, sujeta ? sujetando : 0f);
-            float pulgar = Mathf.Max(reposo, Mathf.Max(agarre, gatillo) * 0.7f, sujeta ? sujetando : 0f);
-            float[] objetivo = { pulgar, indice, resto, resto, resto };
-
-            float k = 1f - Mathf.Exp(-velocidad * Time.deltaTime);
-            for (int d = 0; d < 5; d++)
-            {
-                float meta = sujeta ? CierreSinAtravesar(d, objetivo[d]) : objetivo[d];
-                m_Cierre[d] = Mathf.Lerp(m_Cierre[d], meta, k);
-                // nunca más cerrado de lo permitido (evita atravesar mientras se suaviza)
-                if (sujeta) m_Cierre[d] = Mathf.Min(m_Cierre[d], meta + 0.001f);
-                AplicarDedo(d, m_Cierre[d]);
-            }
+            if (m_Objeto == null) return;
+            ActualizarColisiones();
+            if (m_Colisiones.Count == 0) return;
+            for (int d = 0; d < 5; d++) FrenarDedo(d);
         }
     }
 }
