@@ -24,26 +24,28 @@ namespace PickABoo.Jugador
         public NearFarInteractor interactor;
         [Tooltip("Parámetro del Animator que cierra la mano")]
         public string parametroGrip = "Grip";
-        [Header("Dedos")]
-        [Tooltip("Distancia mínima entre los dedos y el objeto sostenido")]
-        public float holguraDedos = 0.006f;
+        [Header("Dedos y palma")]
+        [Tooltip("Distancia del hueso del dedo a su piel (más un pequeño margen): ningún punto del dedo se acerca más al objeto")]
+        public float radioDedo = 0.009f;
         [Tooltip("Grosor de la piel desde el hueso de la palma hasta su superficie")]
         public float pielPalma = 0.016f;
+        [Tooltip("Ancho y largo de la palma, para que los objetos no se metan dentro de ella")]
+        public Vector2 tamanoPalma = new Vector2(0.065f, 0.07f);
         [Tooltip("Tiempo que tarda un objeto en llegar a la palma")]
         public float tiempoLlegada = 0.12f;
 
         Animator m_Animator;
         Transform[][] m_Dedos;       // [dedo][articulación]
-        Transform[][] m_Puntos;      // puntos de cada dedo que no pueden entrar en el objeto
+        Transform[][] m_Cadena;      // [dedo] huesos que se mueven + punta, para muestrear el dedo entero
         Quaternion[][] m_Abierta;    // pose abierta (la del modelo)
         readonly Quaternion[] m_Animada = new Quaternion[3];
         Transform m_Palma;
 
         // objeto sostenido
         XRGrabInteractable m_Objeto;
-        Transform m_Contacto;
-        bool m_Colocando, m_Fijo;
-        float m_Llegada;
+        Transform m_Contacto, m_ContactoAuto;
+        bool m_Colocando, m_Fijo, m_Ajustando;
+        float m_Llegada, m_EsperaAjuste;
         Vector3 m_PosInicio; Quaternion m_RotInicio;
         readonly List<Collider> m_Colisiones = new List<Collider>();
         readonly Dictionary<Collider, bool> m_EraTrigger = new Dictionary<Collider, bool>();
@@ -60,7 +62,7 @@ namespace PickABoo.Jugador
 
             string p = derecha ? "R_" : "L_";
             m_Palma = Buscar(mano, p + "Palm");
-            m_Dedos = new Transform[5][]; m_Abierta = new Quaternion[5][]; m_Puntos = new Transform[5][];
+            m_Dedos = new Transform[5][]; m_Abierta = new Quaternion[5][]; m_Cadena = new Transform[5][];
             for (int d = 0; d < 5; d++)
             {
                 string[] art = d == 0 ? new[] { "Metacarpal", "Proximal", "Distal" } : new[] { "Proximal", "Intermediate", "Distal" };
@@ -72,7 +74,7 @@ namespace PickABoo.Jugador
                     m_Abierta[d][a] = t ? t.localRotation : Quaternion.identity;
                 }
                 var punta = Buscar(mano, p + k_Nombres[d] + "Tip");
-                m_Puntos[d] = new[] { m_Dedos[d][1], m_Dedos[d][2], punta };
+                m_Cadena[d] = new[] { m_Dedos[d][0], m_Dedos[d][1], m_Dedos[d][2], punta };
             }
 
             if (interactor)
@@ -101,20 +103,95 @@ namespace PickABoo.Jugador
             var agarre = g.GetComponent<AgarreMano>();
             m_Contacto = agarre ? agarre.Contacto(derecha) : null;
             // si nadie más controla su posición (la cámara, por ejemplo, la mueve ella sola), la coloca la mano
-            m_Colocando = m_Contacto != null && g.trackPosition && g.trackRotation;
-            if (m_Colocando)
-            {
-                g.trackPosition = g.trackRotation = false;
-                m_PosInicio = g.transform.position; m_RotInicio = g.transform.rotation; m_Llegada = 0f;
-            }
+            bool libre = g.trackPosition && g.trackRotation;
+            m_Colocando = m_Contacto != null && libre;
+            if (m_Colocando) TomarControl();
+            // sin contacto definido: cuando el XR lo haya colocado, se comprueba que no se meta en la palma
+            m_Ajustando = m_Contacto == null && libre;
+            m_EsperaAjuste = g.attachEaseInTime + 0.05f;
+        }
+
+        void TomarControl()
+        {
+            m_Objeto.trackPosition = m_Objeto.trackRotation = false;
+            m_PosInicio = m_Objeto.transform.position; m_RotInicio = m_Objeto.transform.rotation; m_Llegada = 0f;
         }
 
         void AlSoltar(SelectExitEventArgs a)
         {
             if (m_Fijo || m_Objeto == null || (Object)a.interactableObject != m_Objeto) return;
             if (m_Colocando) m_Objeto.trackPosition = m_Objeto.trackRotation = true;
-            m_Objeto = null; m_Contacto = null; m_Colocando = false;
+            if (m_ContactoAuto) Destroy(m_ContactoAuto.gameObject);
+            m_Objeto = null; m_Contacto = m_ContactoAuto = null; m_Colocando = m_Ajustando = false;
             m_Colisiones.Clear();
+        }
+
+        // ---------- palma ----------
+
+        bool Dentro(Vector3 p, float margen)
+        {
+            foreach (var c in m_Colisiones)
+            {
+                if (c == null) continue;
+                if ((c.ClosestPoint(p) - p).sqrMagnitude < margen * margen) return true;
+            }
+            return false;
+        }
+
+        // Cuánto hay que separar el objeto de la palma (en su normal) para que ningún punto de la piel de la palma quede dentro
+        float PenetracionPalma()
+        {
+            Vector3 centro = MarcoPalma(out var rot);
+            Vector3 n = rot * Vector3.up, lado = rot * Vector3.right, largo = rot * Vector3.forward;
+            const float margen = 0.002f;
+            bool Choca(float d)
+            {
+                for (int i = -1; i <= 1; i++)
+                    for (int j = -1; j <= 1; j++)
+                        if (Dentro(centro + lado * (i * tamanoPalma.x * 0.5f) + largo * (j * tamanoPalma.y * 0.5f) - n * d, margen)) return true;
+                return false;
+            }
+            if (!Choca(0f)) return 0f;
+            float lo = 0f, hi = 0.15f;
+            if (Choca(hi)) return hi; // objeto enorme: se separa lo máximo
+            for (int k = 0; k < 10; k++) { float mid = (lo + hi) * 0.5f; if (Choca(mid)) lo = mid; else hi = mid; }
+            return hi;
+        }
+
+        // Objeto sin AgarreMano: el XR lo deja en el origen del mando (a la altura de los dedos).
+        // Cuando termina de colocarlo, la mano lo lleva a la palma con la misma orientación y lo apoya sobre la piel.
+        void AjustarAPalma()
+        {
+            if (!m_Ajustando || m_Objeto == null) return;
+            m_EsperaAjuste -= Time.deltaTime;
+            if (m_EsperaAjuste > 0f) return;
+            m_Ajustando = false;
+            if (!m_Objeto.trackPosition || !m_Objeto.trackRotation || m_Colisiones.Count == 0) return;
+
+            var t = m_Objeto.transform;
+            Vector3 origen = t.position;
+            Physics.SyncTransforms(); // el XR acaba de moverlo: que las cajas de colisión estén al día
+            Bounds caja = m_Colisiones[0].bounds;
+            foreach (var c in m_Colisiones) if (c) caja.Encapsulate(c.bounds);
+            Vector3 pos = MarcoPalma(out var rot);
+            Vector3 n = rot * Vector3.up;
+
+            // centro del objeto en la piel de la palma y, desde ahí, se separa lo justo para no meterse en ella
+            t.position = origen + (pos - caja.center);
+            Physics.SyncTransforms();
+            float d = PenetracionPalma();
+            t.position += n * d;
+            Physics.SyncTransforms();
+
+            m_ContactoAuto = new GameObject("ContactoMano").transform;
+            m_ContactoAuto.SetParent(t, false);
+            m_ContactoAuto.SetPositionAndRotation(pos, rot);
+            t.position = origen; // vuelve a donde estaba y llega a la palma suavemente
+            Physics.SyncTransforms();
+
+            m_Contacto = m_ContactoAuto;
+            m_Colocando = true;
+            TomarControl();
         }
 
         /// <summary>
@@ -185,17 +262,19 @@ namespace PickABoo.Jugador
             }
         }
 
+        static readonly float[] k_Muestras = { 0.33f, 0.66f, 1f };
+
+        // ¿Algún punto del dedo (a lo largo de sus tres falanges, hasta la punta) está a menos de su radio del objeto?
+        // No se mira el nudillo (inicio de la cadena) porque no se mueve al cerrar el dedo.
         bool Toca(int d)
         {
-            foreach (var p in m_Puntos[d])
+            var cadena = m_Cadena[d];
+            for (int s = 0; s < 3; s++)
             {
-                if (p == null) continue;
-                foreach (var c in m_Colisiones)
-                {
-                    if (c == null) continue;
-                    Vector3 cerca = c.ClosestPoint(p.position);
-                    if ((cerca - p.position).sqrMagnitude < holguraDedos * holguraDedos) return true;
-                }
+                var a = cadena[s]; var b = cadena[s + 1];
+                if (a == null || b == null) continue;
+                foreach (float t in k_Muestras)
+                    if (Dentro(Vector3.Lerp(a.position, b.position, t), radioDedo)) return true;
             }
             return false;
         }
@@ -207,14 +286,32 @@ namespace PickABoo.Jugador
             if (!Toca(d)) return;
             float lo = 0f, hi = 1f;
             AplicarDedo(d, 0f);
-            if (Toca(d)) return; // ya toca abierto: se queda abierto
-            for (int i = 0; i < 6; i++)
+            if (Toca(d)) { Apartar(d); return; } // ya toca abierto (p. ej. el pulgar): se aparta del objeto
+            for (int i = 0; i < 8; i++)
             {
                 float mid = (lo + hi) * 0.5f;
                 AplicarDedo(d, mid);
                 if (Toca(d)) hi = mid; else lo = mid;
             }
             AplicarDedo(d, lo);
+        }
+
+        static readonly Vector3[] k_Ejes = { Vector3.left, Vector3.forward, Vector3.back, Vector3.up, Vector3.down };
+
+        // El dedo atraviesa el objeto incluso abierto: se gira su base (las dos primeras articulaciones)
+        // alejándolo del objeto, probando varios ejes, hasta que deja de tocarlo. Si no se consigue, queda abierto.
+        void Apartar(int d)
+        {
+            foreach (var eje in k_Ejes)
+            {
+                for (int paso = 1; paso <= 8; paso++)
+                {
+                    var giro = Quaternion.AngleAxis(paso * 7f, eje);
+                    for (int a = 0; a < 2; a++) if (m_Dedos[d][a]) m_Dedos[d][a].localRotation = m_Abierta[d][a] * giro;
+                    if (!Toca(d)) return;
+                }
+            }
+            AplicarDedo(d, 0f);
         }
 
         void Update()
@@ -226,9 +323,10 @@ namespace PickABoo.Jugador
         // LateUpdate: el Animator ya ha colocado los dedos este frame
         void LateUpdate()
         {
+            if (m_Objeto != null) ActualizarColisiones();
+            AjustarAPalma();
             ColocarObjeto();
             if (m_Objeto == null) return;
-            ActualizarColisiones();
             if (m_Colisiones.Count == 0) return;
             for (int d = 0; d < 5; d++) FrenarDedo(d);
         }
