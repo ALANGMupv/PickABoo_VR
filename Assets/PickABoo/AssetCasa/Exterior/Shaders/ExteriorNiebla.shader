@@ -1,9 +1,8 @@
-// Shader sin iluminación para el exterior de la casa con niebla propia.
+// Shader sin iluminación para el exterior de la casa (árboles, lápidas, valla...) con niebla propia.
 // La niebla global de Unity (RenderSettings.fog) también enturbiaría el interior,
-// así que la niebla solo la aplican los materiales que usan este shader.
-// - Niebla exponencial por distancia a la cámara (a partir de _InicioNiebla).
-// - Niebla de altura: más densa a ras de suelo (_SueloY) y se diluye con la altura.
-// Compatible con XR single-pass instanced.
+// así que la niebla solo la aplican los materiales que usan los shaders del exterior.
+// Los valores de la niebla son globales: se ajustan en el componente AjustesNiebla del objeto Exterior.
+// Compatible con XR single-pass instanced y GPU instancing.
 Shader "PickABoo/ExteriorNiebla"
 {
     Properties
@@ -13,14 +12,8 @@ Shader "PickABoo/ExteriorNiebla"
         [Toggle(_ALPHATEST_ON)] _AlphaClip ("Recorte alpha", Float) = 0
         _Cutoff ("Umbral recorte", Range(0, 1)) = 0.5
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
-
-        [Header(Niebla)]
-        _ColorNiebla ("Color niebla", Color) = (0.11, 0.13, 0.17, 1)
-        _DensidadNiebla ("Densidad", Range(0, 0.3)) = 0.045
-        _InicioNiebla ("Inicio (m)", Float) = 2
-        _SueloY ("Altura del suelo", Float) = -0.8
-        _AlturaNiebla ("Caída con la altura (m)", Float) = 3
-        _FuerzaAltura ("Extra a ras de suelo", Range(0, 5)) = 1.5
+        _OscurecerBase ("Oscurecer hacia la base", Range(0, 1)) = 0
+        _AlturaBase ("Altura de la base (m)", Float) = 1.5
     }
 
     SubShader
@@ -29,17 +22,14 @@ Shader "PickABoo/ExteriorNiebla"
 
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "NieblaComun.hlsl"
 
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST;
             half4 _BaseColor;
             half _Cutoff;
-            half4 _ColorNiebla;
-            float _DensidadNiebla;
-            float _InicioNiebla;
-            float _SueloY;
-            float _AlturaNiebla;
-            float _FuerzaAltura;
+            half _OscurecerBase;
+            float _AlturaBase;
         CBUFFER_END
 
         TEXTURE2D(_BaseMap);
@@ -100,13 +90,10 @@ Shader "PickABoo/ExteriorNiebla"
                 UNITY_SETUP_INSTANCE_ID(i);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 half4 c = Muestra(i);
-
-                float dist = max(distance(i.positionWS, _WorldSpaceCameraPos) - _InicioNiebla, 0);
-                float altura = exp(-max(i.positionWS.y - _SueloY, 0) / max(_AlturaNiebla, 0.01));
-                float niebla = 1 - exp(-dist * _DensidadNiebla * (1 + altura * _FuerzaAltura));
-
-                c.rgb = lerp(c.rgb, _ColorNiebla.rgb, saturate(niebla));
-                return half4(c.rgb, 1);
+                // Oclusión falsa: más oscuro cerca del suelo, da peso a troncos y lápidas
+                float h = saturate((i.positionWS.y - _PB_NieblaParams.z) / max(_AlturaBase, 0.01));
+                c.rgb *= lerp(1 - _OscurecerBase, 1, h);
+                return half4(AplicarNiebla(c.rgb, i.positionWS), 1);
             }
             ENDHLSL
         }

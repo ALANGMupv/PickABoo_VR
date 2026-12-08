@@ -37,6 +37,7 @@ Material:
     - _AddPrecomputedVelocity: 0
     - _AlphaClip: 0
     - _AlphaToMask: 0
+    - _AlturaBase: 0.8
     - _AlturaNiebla: 3
     - _Blend: 0
     - _BlendOp: 0
@@ -47,6 +48,7 @@ Material:
     - _DstBlendAlpha: 0
     - _FuerzaAltura: 1.5
     - _InicioNiebla: 2
+    - _OscurecerBase: 0.35
     - _QueueOffset: 0
     - _SampleGI: 0
     - _SrcBlend: 1
@@ -56,7 +58,7 @@ Material:
     - _XRMotionVectorsPass: 1
     - _ZWrite: 1
     m_Colors:
-    - _BaseColor: {r: 0.44, g: 0.47, b: 0.52, a: 1}
+    - _BaseColor: {r: 0.66, g: 0.68, b: 0.74, a: 1}
     - _Color: {r: 0.43199992, g: 0.48599994, b: 0.64799994, a: 1}
     - _ColorNiebla: {r: 0.10999996, g: 0.12999997, b: 0.16999996, a: 1}
   m_BuildTextureStacks: []
