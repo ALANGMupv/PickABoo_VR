@@ -21,8 +21,9 @@ namespace PickABoo.Jugador.EditorTools
         static readonly float[] k_AngulosPulgar = { 20f, 35f, 40f };
 
         // Cierre (0 abierto .. 1 cerrado) de [pulgar, índice, corazón, anular, meñique]
-        static readonly float[] k_Iddle = { 0.3f, 0.18f, 0.3f, 0.3f, 0.3f };
-        static readonly float[] k_Grip = { 0.7f, 1f, 1f, 1f, 1f };
+        // Iddle: mano abierta y relajada, como en la diapositiva del profesor
+        static readonly float[] k_Iddle = { 0.05f, 0.03f, 0.05f, 0.07f, 0.09f };
+        static readonly float[] k_Grip = { 1f, 1f, 1f, 1f, 1f };
         static readonly float[] k_Trigger = { 0.7f, 1f, 0.3f, 0.3f, 0.3f };
 
         [MenuItem("PickABoo/Generar animaciones de manos")]
