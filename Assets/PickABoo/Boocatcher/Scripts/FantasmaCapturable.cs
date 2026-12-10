@@ -48,6 +48,9 @@ namespace PickABoo.Captura
         [Tooltip("Lo fino que es el borde en reposo (más alto = solo el contorno)")]
         [Range(0.5f, 6f)] public float potenciaReposo = 2.5f;
 
+        [Tooltip("Prefab con el que Booboo saca sus copias (lo pone quien crea el fantasma)")]
+        public GameObject prefabCopias;
+
         [Header("Berrinche (brazo recogido)")]
         [Tooltip("Segundos con el brazo pegado al cuerpo antes de que se enoje y te jale")]
         public float tiempoParaEnojarse = 1.3f;
@@ -82,6 +85,19 @@ namespace PickABoo.Captura
         public bool Mareado => m_Fase == FaseTiron.Mareado;
         /// <summary>Berrinche: tenías el brazo recogido demasiado tiempo y te está jalando.</summary>
         public bool Enojado => m_Fase == FaseTiron.Berrinche && EstadoActual == Estado.Atrapado;
+        /// <summary>Copia falsa de Booboo: al aspirarla revienta.</summary>
+        public bool EsCopia { get; private set; }
+        /// <summary>No se puede enganchar (Booboo barajándose).</summary>
+        public bool Intocable { get; set; }
+        /// <summary>Flor de Booboo (null en los demás).</summary>
+        public FlorBooboo Flor { get; private set; }
+        public Vector3 Ancla => m_Ancla;
+        public SonidoFantasma Voz => m_Voz;
+        public Boocatcher Captor => m_Captor;
+        /// <summary>El aviso en curso es un amago de Boobert (no va a tirar).</summary>
+        public bool EsAmago { get; private set; }
+        /// <summary>Desde dónde suena la voz falsa del amago (null si no hay amago).</summary>
+        public Vector3? PosicionEco => EsAmago && m_Eco != null ? m_Eco.transform.position : (Vector3?)null;
         /// <summary>Segundos atrapado sin recibir succión (no le estás apuntando).</summary>
         public float SinSuccion => m_SinSuccion;
         /// <summary>Agotado: el próximo tirón ganado lo captura.</summary>
@@ -128,7 +144,15 @@ namespace PickABoo.Captura
         Vector3 m_PosVisual, m_VelVisual;
         bool m_VisualListo;
         SonidoFantasma m_Voz;
-        float m_TMal, m_TRecogido, m_TDestelloEnojo;
+        float m_TMal, m_TRecogido, m_TDestelloEnojo, m_TGrunido;
+        // trucos de jefe
+        SonidoFantasma m_Eco;                // Boobert: voz falsa en otro sitio
+        bool m_CayoEnAmago;
+        int m_SiguienteUmbralCopias;         // Booboo
+        PeleaBooboo m_Pelea, m_Jefe;         // la pelea (en la real) / el jefe de esta copia
+        Vector3? m_DestinoInicial;
+        float m_TRevelar;
+        float m_Zigzag;                      // Boozy: peso del zigzag (entra y sale suave)
         AnimacionFantasma m_Anim;
         GestosFantasma m_Gestos;
 
@@ -150,6 +174,7 @@ namespace PickABoo.Captura
         void OnDestroy()
         {
             if (m_Glow) Destroy(m_Glow);
+            if (m_Eco) Destroy(m_Eco.gameObject);
         }
 
         // ---------------------------------------------------------------- glow
@@ -241,6 +266,15 @@ namespace PickABoo.Captura
         void Start()
         {
             m_Ancla = transform.position;
+            if (m_DestinoInicial is Vector3 destino)
+            {
+                // copia de Booboo: sale disparada desde la real hasta su sitio
+                m_Ancla = destino;
+                LimitarAncla();
+                m_PosVisual = transform.position;
+                m_VelVisual = (m_Ancla - transform.position) * 4f;
+                m_VisualListo = true;
+            }
             m_FaseFlotar = Random.value * 10f;
             m_LadoFijo = Random.value < 0.5f ? -1f : 1f;
             if (Camera.main) m_Camara = Camera.main.transform;
@@ -251,6 +285,13 @@ namespace PickABoo.Captura
                 Tintar(perfil.color);
             }
             CrearGlow();
+            if (perfil != null && perfil.truco == TrucoJefe.Copias)
+            {
+                // la real empieza con la flor abierta (rosa) para que se aprenda; las copias salen en capullo
+                Flor = FlorBooboo.Crear(orientacion != null ? orientacion : transform, transform.position + Vector3.up * perfil.altura * 0.47f,
+                                        perfil.altura * 0.075f, EsCopia ? PeleaBooboo.ColorFlorFalsa : PeleaBooboo.ColorFlorReal, !EsCopia);
+                if (!EsCopia) m_Pelea = GetComponent<PeleaBooboo>() ? GetComponent<PeleaBooboo>() : gameObject.AddComponent<PeleaBooboo>();
+            }
             // la cara antes que la animación: necesita el modelo a su tamaño (el pop de aparición empieza en 0)
             m_Gestos = GetComponent<GestosFantasma>();
             if (!m_Gestos) m_Gestos = gameObject.AddComponent<GestosFantasma>();
@@ -283,7 +324,7 @@ namespace PickABoo.Captura
         /// <summary>El Boocatcher lo llama cada frame que lo está aspirando.</summary>
         public void Succionar(Boocatcher captor, Transform boquilla, float fuerza)
         {
-            if (EstadoActual == Estado.Capturado || EstadoActual == Estado.Escapado) return;
+            if (EstadoActual == Estado.Capturado || EstadoActual == Estado.Escapado || Intocable) return;
             m_Captor = captor;
             m_Boquilla = boquilla;
             m_SuccionFrame = Mathf.Max(m_SuccionFrame, fuerza);
@@ -344,6 +385,14 @@ namespace PickABoo.Captura
         void ActualizarTiron(float dt, float succion)
         {
             if (m_Boquilla == null) return;
+            if (EsCopia)
+            {
+                // hace como que pelea un momento y se descubre
+                Tension01 = Mathf.MoveTowards(Tension01, 0.4f, dt);
+                m_TRevelar += dt;
+                if (m_TRevelar >= 0.6f) Revelar();
+                return;
+            }
             m_TFase += dt;
 
             switch (m_Fase)
@@ -365,12 +414,16 @@ namespace PickABoo.Captura
                         m_NumTirones++;
                         TironEpico = !TironDeRemate && perfil.cadaCuantosEpico > 0 && m_NumTirones % perfil.cadaCuantosEpico == 0;
                         m_DirTiron = ElegirDireccion();
+                        EsAmago = perfil.truco == TrucoJefe.Amagos && !TironDeRemate && !TironEpico && m_NumTirones > 1
+                                  && Random.value < perfil.probabilidadAmago;
+                        m_CayoEnAmago = false;
                         ProgresoContra = 0f;
                         m_MetrosJalados = 0f;
                         m_MetrosProximoClic = k_MetrosPorClic;
                         CambiarFase(FaseTiron.Aviso);
                         m_Captor?.AvisoTiron(this);
-                        if (m_Voz && (TironEpico || TironDeRemate)) m_Voz.Chillido(true);
+                        if (EsAmago) VozFalsa();
+                        else if (m_Voz && (TironEpico || TironDeRemate)) m_Voz.Chillido(true);
                     }
                     break;
 
@@ -382,9 +435,11 @@ namespace PickABoo.Captura
                         if (Vector3.Dot(m_Captor.VelocidadMano, -ejeA) > 0.8f && Time.unscaledTime - TiempoTiroAntes > 1f)
                         {
                             TiempoTiroAntes = Time.unscaledTime;
+                            if (EsAmago) { CaerEnAmago(); break; }
                             m_Captor.TiroAntes();
                         }
                     }
+                    if (m_TFase >= DuracionAviso && EsAmago) { TerminarAmago(); break; }
                     if (m_TFase >= DuracionAviso)
                     {
                         CambiarFase(FaseTiron.Tirando);
@@ -395,7 +450,16 @@ namespace PickABoo.Captura
                 case FaseTiron.Tirando:
                 {
                     float dur = Mathf.Max(0.1f, perfil.duracionTiron * (TironEpico ? 1.35f : 1f));
-                    if (perfil.cambiosBruscos && Random.value < dt * 2.5f) m_DirTiron = ElegirDireccion();
+                    if (perfil.truco == TrucoJefe.Zigzag && perfil.quiebrosPorTiron > 0)
+                    {
+                        // quiebros a tiempos fijos: se ven venir y se notan en la mano
+                        for (int q = 1; q <= perfil.quiebrosPorTiron; q++)
+                        {
+                            float tq = dur * q / (perfil.quiebrosPorTiron + 1f);
+                            if (m_TFase - dt < tq && m_TFase >= tq) Quiebro();
+                        }
+                    }
+                    else if (perfil.cambiosBruscos && Random.value < dt * 2.5f) m_DirTiron = ElegirDireccion();
 
                     // jalar hacia ti = mover la mano en sentido contrario a la línea boquilla → fantasma
                     Vector3 eje = transform.position - m_Boquilla.position;
@@ -443,6 +507,8 @@ namespace PickABoo.Captura
                     Tension01 = Mathf.MoveTowards(Tension01, tensionMaxBerrinche, 0.4f * dt);
                     m_TDestelloEnojo -= dt;
                     if (m_TDestelloEnojo <= 0f) { m_TDestelloEnojo = 0.4f; Destello(k_GlowEnojo, 0.9f, 0.38f); }
+                    m_TGrunido -= dt;
+                    if (m_TGrunido <= 0f) { m_TGrunido = 1.3f; if (m_Voz) m_Voz.Grunido(); }
                     if (m_Captor == null || !m_Captor.BrazoRecogido) CalmarBerrinche();
                     break;
                 }
@@ -468,6 +534,8 @@ namespace PickABoo.Captura
 
         void Calmar()
         {
+            EsAmago = false;
+            if (DebeDividirse(out int nivel)) { Dividir(nivel); return; }
             CambiarFase(FaseTiron.Calma);
             // agotado: vuelve a intentarlo enseguida
             m_ProximoTiron = EnRemate
@@ -475,13 +543,173 @@ namespace PickABoo.Captura
                 : Random.Range(perfil.pausaEntreTirones.x, Mathf.Max(perfil.pausaEntreTirones.x, perfil.pausaEntreTirones.y));
         }
 
+        // ---------------------------------------------------------------- trucos de jefe
+
+        /// <summary>Boobert: el chillido del amago suena en otro sitio (y él mira hacia allí).</summary>
+        void VozFalsa()
+        {
+            if (m_Eco == null)
+            {
+                var go = new GameObject("VozFalsa_" + name);
+                m_Eco = go.AddComponent<SonidoFantasma>();
+                m_Eco.volumen = m_Voz ? m_Voz.volumen * 1.4f : 0.25f;
+            }
+            if (m_Voz) m_Eco.tono = m_Voz.tono;
+            Vector3 alJugador = m_Camara ? m_Camara.position - transform.position : Vector3.back;
+            alJugador.y = 0f;
+            Vector3 lado = alJugador.sqrMagnitude > 0.0001f ? Vector3.Cross(Vector3.up, alJugador.normalized) : Vector3.right;
+            m_Eco.transform.position = transform.position + lado * (Random.value < 0.5f ? -1.8f : 1.8f) + Vector3.up * 0.3f;
+            m_Eco.Chillido(true);
+        }
+
+        /// <summary>Tiraste en un amago: se ríe de ti y recupera un poco.</summary>
+        void CaerEnAmago()
+        {
+            if (m_CayoEnAmago) return;
+            m_CayoEnAmago = true;
+            Combo = 0;
+            Resistencia01 = Mathf.Min(1f, Resistencia01 + perfil.castigoAmago);
+            if (m_Gestos) m_Gestos.Burla();
+            if (m_Anim) m_Anim.Impulso(4f);
+            if (m_Voz) m_Voz.Risa();
+            m_Captor?.CayoEnAmago(this);
+            EsAmago = false;
+            CambiarFase(FaseTiron.Calma);
+            m_ProximoTiron = Random.Range(0.6f, 0.9f);
+        }
+
+        /// <summary>El amago acaba sin tirar: se ríe y el tirón de verdad llega enseguida.</summary>
+        void TerminarAmago()
+        {
+            if (m_Gestos) m_Gestos.Burla();
+            if (m_Anim) m_Anim.Golpe(0.15f);
+            if (m_Voz) m_Voz.Risa();
+            m_Captor?.AmagoAguantado(this);
+            EsAmago = false;
+            CambiarFase(FaseTiron.Calma);
+            m_ProximoTiron = Random.Range(0.35f, 0.6f);
+        }
+
+        /// <summary>Boozy: cambia de lado de golpe a mitad del tirón.</summary>
+        void Quiebro()
+        {
+            if (m_Boquilla == null) return;
+            Vector3 eje = transform.position - m_Boquilla.position; eje.y = 0f;
+            Vector3 lado = eje.sqrMagnitude > 0.0001f ? Vector3.Cross(Vector3.up, eje.normalized) : Vector3.right;
+            float l = Vector3.Dot(m_DirTiron, lado);
+            if (Mathf.Abs(l) < 0.2f) l = Random.value < 0.5f ? -0.4f : 0.4f;
+            m_DirTiron = (m_DirTiron - lado * l * 2f).normalized;   // espejo: al otro lado
+            m_VelVisual += m_DirTiron * 3.5f;
+            if (m_Anim) m_Anim.Impulso(3f);
+            m_Captor?.Quiebro(this);
+        }
+
+        bool DebeDividirse(out int nivel)
+        {
+            nivel = m_SiguienteUmbralCopias;
+            if (perfil == null || perfil.truco != TrucoJefe.Copias || EsCopia || EnRemate || m_Pelea == null || perfil.umbralesCopias == null) return false;
+            bool toca = false;
+            while (m_SiguienteUmbralCopias < perfil.umbralesCopias.Length && Resistencia01 <= perfil.umbralesCopias[m_SiguienteUmbralCopias])
+            { m_SiguienteUmbralCopias++; toca = true; }
+            return toca;
+        }
+
+        /// <summary>Booboo: suelta la cuerda y se divide (lo demás lo lleva <see cref="PeleaBooboo"/>).</summary>
+        void Dividir(int nivel)
+        {
+            m_Captor?.Soltar(this);
+            EstadoActual = Estado.Libre;
+            CambiarFase(FaseTiron.Calma);
+            Tension01 = 0f;
+            m_SinAtacar = 0f;
+            m_Boquilla = null;
+            m_Arrastre = 0f;
+            Destello(k_GlowBlanco, 1.2f, 0.5f);
+            if (m_Anim) { m_Anim.Golpe(-0.4f); m_Anim.Impulso(6f); }
+            if (m_Voz) m_Voz.Risa();
+            m_Ancla += Vector3.up * 0.15f;
+            LimitarAncla();
+            m_Pelea.Dividir(nivel);
+        }
+
+        // ---- ganchos para PeleaBooboo
+
+        /// <summary>Convierte un fantasma recién creado en copia de Booboo (antes de su Start).</summary>
+        public void PrepararCopia(PeleaBooboo jefe, Vector3 destino, float resistencia)
+        {
+            EsCopia = true;
+            m_Jefe = jefe;
+            m_DestinoInicial = destino;
+            Resistencia01 = resistencia;
+        }
+
+        /// <summary>Lleva el fantasma a un punto. inmediato = sin muelle (para el barajado).</summary>
+        public void MoverA(Vector3 punto, bool inmediato)
+        {
+            m_Ancla = punto;
+            LimitarAncla();
+            if (inmediato && m_VisualListo)
+            {
+                m_PosVisual = m_Ancla;
+                m_VelVisual = Vector3.zero;
+            }
+        }
+
+        /// <summary>Mientras dura la pelea de jefe no se aburre ni se va.</summary>
+        public void NoAburrirse() => m_SinAtacar = 0f;
+
+        /// <summary>Enganchaste una copia: la real recupera algo y pierdes el combo.</summary>
+        public void CastigoCopia()
+        {
+            Resistencia01 = Mathf.Min(1f, Resistencia01 + perfil.castigoCopia);
+            Combo = 0;
+            if (m_Gestos) m_Gestos.Burla();
+            if (m_Voz) m_Voz.Risa();
+        }
+
+        /// <summary>La copia enganchada se descubre: flor azul, risa y aviso al jefe.</summary>
+        void Revelar()
+        {
+            if (Flor) Flor.Abrir(true);
+            if (m_Voz) m_Voz.Risa();
+            if (m_Gestos) m_Gestos.Burla();
+            m_Captor?.CopiaFalsa(this);
+            m_Jefe?.CopiaRevelada(this);
+            Desvanecer();
+        }
+
+        /// <summary>Desaparece con un "puf" (copias de Booboo).</summary>
+        public void Desvanecer()
+        {
+            if (EstadoActual == Estado.Escapado || EstadoActual == Estado.Capturado) return;
+            EstadoActual = Estado.Escapado;
+            Activos.Remove(this);
+            if (isActiveAndEnabled) StartCoroutine(Puf());
+            else Destroy(gameObject);
+        }
+
+        IEnumerator Puf()
+        {
+            Destello(k_GlowBlanco, 1.5f, 0.3f);
+            if (m_Gestos) m_Gestos.Burla();
+            yield return new WaitForSecondsRealtime(0.15f);   // que se vea la flor azul
+            for (float t = 0; t < 0.3f; t += Time.unscaledDeltaTime)
+            {
+                float k = t / 0.3f;
+                transform.localScale = Vector3.one * m_EscalaBase * (k < 0.4f ? Mathf.Lerp(1f, 1.35f, k / 0.4f) : Mathf.Lerp(1.35f, 0f, (k - 0.4f) / 0.6f));
+                ActualizarGlow(1.2f);
+                yield return null;
+            }
+            Destroy(gameObject);
+        }
+
         void EmpezarBerrinche()
         {
             CambiarFase(FaseTiron.Berrinche);
             m_TRecogido = 0f;
             m_TDestelloEnojo = 0f;
+            m_TGrunido = 0f;
             if (m_Boquilla != null) m_VelVisual += (transform.position - m_Boquilla.position).normalized * 3f;   // tirón hacia atrás
-            if (m_Voz) m_Voz.Chillido(false);
             m_Captor?.EmpiezaBerrinche(this);
         }
 
@@ -538,6 +766,7 @@ namespace PickABoo.Captura
             m_Hinchar = 0.12f;
             if (m_Anim) m_Anim.Impulso(4.5f);   // se estira chulo: te ha ganado
             if (m_Gestos) m_Gestos.Burla();
+            if (m_Voz) m_Voz.Risa();
             Calmar();
             m_Captor?.TironPerdido(this);
         }
@@ -604,6 +833,17 @@ namespace PickABoo.Captura
         {
             float t = Time.time + m_FaseFlotar;
             Vector3 reposo = m_Ancla + new Vector3(Mathf.Sin(t * 0.7f) * 0.04f, Mathf.Sin(t * 1.6f) * 0.05f, Mathf.Cos(t * 0.9f) * 0.03f);
+            // Boozy: zigzag de lado a lado (en diagonal, con quiebros secos) cuando no está tirando
+            bool zigzag = perfil.truco == TrucoJefe.Zigzag && (EstadoActual == Estado.Libre || m_Fase == FaseTiron.Calma);
+            m_Zigzag = Mathf.MoveTowards(m_Zigzag, zigzag ? 1f : 0f, dt * 2.5f);
+            if (m_Zigzag > 0f && m_Camara != null)
+            {
+                Vector3 alJugador = m_Camara.position - m_Ancla; alJugador.y = 0f;
+                Vector3 lado = alJugador.sqrMagnitude > 0.0001f ? Vector3.Cross(Vector3.up, alJugador.normalized) : Vector3.right;
+                float x = Mathf.PingPong(t * perfil.frecuenciaZigzag, 1f) * 2f - 1f;               // diente de sierra ida y vuelta
+                float y = Mathf.Abs(Mathf.PingPong(t * perfil.frecuenciaZigzag * 2f, 1f) - 0.5f);  // sube y baja en cada tramo
+                reposo += (lado * x * perfil.amplitudZigzag + Vector3.up * (y - 0.25f) * 0.25f) * m_Zigzag;
+            }
 
             float vencido = 1f - Resistencia01;
             float objetivoArrastre = succion > 0f ? Mathf.Lerp(0.03f, perfil.arrastreMaximo, vencido) * (Tirando ? 0.3f : 1f) : 0f;
@@ -705,6 +945,7 @@ namespace PickABoo.Captura
                 yield return null;
             }
             AlCapturar?.Invoke(this);
+            if (!EsCopia) PanelResultado.Mostrar(this, true, m_Captor);
             Destroy(gameObject);
         }
 
@@ -732,6 +973,7 @@ namespace PickABoo.Captura
                 yield return null;
             }
             AlEscapar?.Invoke(this);
+            if (!EsCopia && TiempoEnganchado > 0f) PanelResultado.Mostrar(this, false, m_Captor);
             Destroy(gameObject);
         }
     }

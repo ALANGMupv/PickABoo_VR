@@ -38,3 +38,4 @@ MonoBehaviour:
   multiplicadorEpico: 2.4
   umbralRemate: 0.25
   multiplicadorRemate: 1.5
+  truco: 1

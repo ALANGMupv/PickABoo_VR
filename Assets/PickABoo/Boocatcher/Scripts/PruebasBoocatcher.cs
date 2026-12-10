@@ -88,6 +88,7 @@ namespace PickABoo.Captura
             var go = Instantiate(prefabFantasma, pos, Quaternion.identity);
             m_Actual = go.GetComponent<FantasmaCapturable>();
             if (perfiles.Length > 0) m_Actual.perfil = perfiles[Mathf.Clamp(m_Perfil, 0, perfiles.Length - 1)];
+            m_Actual.prefabCopias = prefabFantasma;   // Booboo saca sus copias con el mismo prefab
             go.name = "Fantasma_" + (m_Actual.perfil ? m_Actual.perfil.nombre : "prueba");
             m_Actual.AlCapturar += f => { m_Espera = esperaEntreFantasmas; Registrar(f, true); };
             m_Actual.AlEscapar += f => { m_Espera = esperaEntreFantasmas; Registrar(f, false); };

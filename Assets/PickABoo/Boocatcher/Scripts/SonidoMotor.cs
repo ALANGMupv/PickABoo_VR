@@ -17,6 +17,9 @@ namespace PickABoo.Captura
         public float Motor { get; set; }
         /// <summary>Tensión de la cuerda (0-1).</summary>
         public float Tension { get; set; }
+        /// <summary>Fantasma agotado (0-1): latido grave de tensión, "¡ya casi!".</summary>
+        public float Remate { get; set; }
+        float m_RemateSuave, m_FaseLatido;
 
         // contadores que el hilo de audio compara para lanzar efectos
         volatile int m_Golpes, m_Pops, m_Roturas, m_Tics;
@@ -65,7 +68,7 @@ namespace PickABoo.Captura
         void OnAudioFilterRead(float[] data, int canales)
         {
             if (m_Rnd == null) return;
-            float motorObj = Mathf.Clamp01(Motor), tensionObj = Mathf.Clamp01(Tension);
+            float motorObj = Mathf.Clamp01(Motor), tensionObj = Mathf.Clamp01(Tension), remateObj = Mathf.Clamp01(Remate);
             int g = m_Golpes, p = m_Pops, r = m_Roturas, tc = m_Tics, rc = m_Recompensas;
             if (rc != m_RecompensasVistas)
             {
@@ -100,6 +103,18 @@ namespace PickABoo.Captura
                 m_FaseSil += fSil / m_Fs; if (m_FaseSil > 1f) m_FaseSil -= 1f;
 
                 float s = (m_Lp2 * 1.4f + (m_FaseHum * 2f - 1f) * 0.22f + Mathf.Sin(dosPi * m_FaseSil) * 0.05f) * m;
+
+                // latido del remate (pum-pum, 100 lpm)
+                m_RemateSuave += (remateObj - m_RemateSuave) * 0.0002f;
+                if (m_RemateSuave > 0.001f)
+                {
+                    const float periodo = 0.6f;
+                    m_FaseLatido += 1f / (periodo * m_Fs); if (m_FaseLatido > 1f) m_FaseLatido -= 1f;
+                    float t1 = m_FaseLatido * periodo, t2 = t1 - 0.17f;
+                    float latido = Mathf.Sin(dosPi * 52f * t1) * Mathf.Exp(-t1 * 22f)
+                                 + (t2 > 0f ? Mathf.Sin(dosPi * 46f * t2) * Mathf.Exp(-t2 * 26f) * 0.75f : 0f);
+                    s += latido * 0.9f * m_RemateSuave;
+                }
 
                 // tic de carraca (mientras jalas)
                 if (m_TicN >= 0)

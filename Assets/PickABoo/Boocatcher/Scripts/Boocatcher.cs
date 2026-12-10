@@ -101,6 +101,7 @@ namespace PickABoo.Captura
         public float alcanceMinimo = 0.3f;
         float m_TVibrarEstira, m_TTiroAntes = -10f;
         float m_Fuerza = 1f;   // baja en el berrinche: el arma pierde fuerza
+        float m_BloqueoBusqueda;   // tras dividirse Booboo, un momento sin enganchar nada
         GuiaTiron m_Guia;
         /// <summary>Potencia real del motor (0-1).</summary>
         public float Motor01 => m_Motor;
@@ -244,6 +245,7 @@ namespace PickABoo.Captura
             if (m_Enganchado != null && m_Enganchado.EstadoActual != FantasmaCapturable.Estado.Libre
                                      && m_Enganchado.EstadoActual != FantasmaCapturable.Estado.Atrapado) m_Enganchado = null;
             MedirAlcance();
+            m_BloqueoBusqueda -= Time.unscaledDeltaTime;
 
             FantasmaCapturable objetivo = null;
             float centrado = 0f;
@@ -254,7 +256,7 @@ namespace PickABoo.Captura
                     float ang = Vector3.Angle(boquilla.forward, m_Enganchado.transform.position - boquilla.position);
                     if (ang < anguloMaxEnganchado) { objetivo = m_Enganchado; centrado = 1f - ang / anguloMaxEnganchado; }
                 }
-                else objetivo = Buscar(out centrado);
+                else if (m_BloqueoBusqueda <= 0f) objetivo = Buscar(out centrado);
             }
 
             if (objetivo != null)
@@ -286,7 +288,13 @@ namespace PickABoo.Captura
             if (enojado)
             {
                 m_TVibrarEstira -= Time.unscaledDeltaTime;
-                if (m_TVibrarEstira <= 0f) { m_TVibrarEstira = 0.35f; VibracionMando.Pulso(m_Mano, 0.7f, 0.08f); ImpulsoCuerda(Vector3.up, 0.8f); }
+                if (m_TVibrarEstira <= 0f)
+                {
+                    m_TVibrarEstira = 0.35f;
+                    VibracionMando.Pulso(m_Mano, 0.7f, 0.08f);
+                    ImpulsoCuerda(Vector3.up, 0.8f);
+                    if (m_Sonido) m_Sonido.Tic(0f);   // el motor tose
+                }
             }
             // esperando a que estires el brazo: toques suaves
             else if (m_Enganchado != null && m_Enganchado.EsperandoBrazo)
@@ -310,6 +318,7 @@ namespace PickABoo.Captura
             if (m_Sonido)
             {
                 m_Sonido.Motor = m_Motor * m_Fuerza;
+                m_Sonido.Remate = m_Enganchado != null && m_Enganchado.EnRemate ? 1f : 0f;
                 m_Sonido.Tension = m_Enganchado != null ? Mathf.Max(m_Enganchado.Tension01, m_Enganchado.Tirando ? 0.5f * (1f - m_Enganchado.ProgresoContra) : 0f) : 0f;
             }
         }
@@ -343,6 +352,59 @@ namespace PickABoo.Captura
         {
             VibracionMando.Pulso(m_Mano, 0.5f, 0.05f);
             m_DestelloCuerda = 1f;
+            if (m_Sonido) m_Sonido.Recompensa(2, 0);   // campanita: ¡eso es!
+        }
+
+        // ---------------------------------------------------------------- trucos de jefe
+
+        /// <summary>Suelta el fantasma enganchado (Booboo al dividirse) y no engancha nada durante un momento.</summary>
+        public void Soltar(FantasmaCapturable f)
+        {
+            if (m_Enganchado == f) m_Enganchado = null;
+            m_BloqueoBusqueda = 0.7f;
+            VibracionMando.Pulso(m_Mano, 0.6f, 0.1f);
+            if (m_Sonido) m_Sonido.Rotura();
+        }
+
+        /// <summary>La copia de Booboo que enganchaste se ha descubierto: se suelta y no engancha otra al momento.</summary>
+        public void CopiaFalsa(FantasmaCapturable copia)
+        {
+            if (m_Enganchado == copia) m_Enganchado = null;
+            m_BloqueoBusqueda = 0.8f;
+            StartCoroutine(DobleToqueFlojo());
+            if (m_Sonido) m_Sonido.Pop(false);
+        }
+
+        /// <summary>Enganchaste a la Booboo real.</summary>
+        public void Encontrado(FantasmaCapturable f)
+        {
+            VibracionMando.Pulso(m_Mano, 0.6f, 0.1f);
+            m_DestelloCuerda = 1f;
+            if (m_Sonido) m_Sonido.Recompensa(3, 0);
+        }
+
+        /// <summary>Tiraste en un amago de Boobert.</summary>
+        public void CayoEnAmago(FantasmaCapturable f)
+        {
+            StartCoroutine(DobleToqueFlojo());
+        }
+
+        /// <summary>Aguantaste el amago sin tirar.</summary>
+        public void AmagoAguantado(FantasmaCapturable f) { }
+
+        /// <summary>Boozy cambia de lado a mitad del tirón: sacudida en la mano y en la cuerda.</summary>
+        public void Quiebro(FantasmaCapturable f)
+        {
+            VibracionMando.Pulso(m_Mano, 0.65f, 0.06f);
+            ImpulsoCuerda(f.DireccionTiron, 4f);
+            if (m_Sonido) m_Sonido.Tic(0.9f);
+        }
+
+        /// <summary>Sonido y vibración de cada estrella del panel de resultado.</summary>
+        public void SonarEstrella(int indice)
+        {
+            VibracionMando.Pulso(m_Mano, 0.3f + 0.15f * indice, 0.05f);
+            if (m_Sonido) m_Sonido.Recompensa(Mathf.Clamp(indice + 2, 2, 4), indice + 1);
         }
 
         /// <summary>Tiró antes de tiempo o hacia otro lado: dos toques flojitos y rápidos (distintos del aviso).</summary>
@@ -380,7 +442,7 @@ namespace PickABoo.Captura
             Vector3 eje = boquilla.forward;
             foreach (var f in FantasmaCapturable.Activos)
             {
-                if (f == null || f.EstadoActual == FantasmaCapturable.Estado.Capturado || f.EstadoActual == FantasmaCapturable.Estado.Escapado) continue;
+                if (f == null || f.Intocable || f.EstadoActual == FantasmaCapturable.Estado.Capturado || f.EstadoActual == FantasmaCapturable.Estado.Escapado) continue;
                 Vector3 d = f.transform.position - origen;
                 float dist = d.magnitude;
                 if (dist > alcance || dist < 0.01f) continue;

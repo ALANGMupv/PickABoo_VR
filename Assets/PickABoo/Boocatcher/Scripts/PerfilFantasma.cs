@@ -6,6 +6,8 @@ namespace PickABoo.Captura
     /// Cómo pelea un tipo de fantasma (súbdito, Boobert, Booboo, Boozy, Boogie).
     /// Se ajusta desde el Inspector sin tocar código; cada fantasma de la escena apunta a uno.
     /// </summary>
+    public enum TrucoJefe { Ninguno, Amagos, Copias, Zigzag }
+
     [CreateAssetMenu(menuName = "PickABoo/Perfil de fantasma", fileName = "PerfilFantasma")]
     public class PerfilFantasma : ScriptableObject
     {
@@ -75,5 +77,31 @@ namespace PickABoo.Captura
         [Range(0, 1)] public float umbralRemate = 0.25f;
         [Tooltip("El tirón del remate pide jalar esta vez más")]
         public float multiplicadorRemate = 1.5f;
+
+        [Header("Truco de jefe")]
+        [Tooltip("Amagos = Boobert (avisa y no tira, su voz suena en otro sitio); Copias = Booboo (se divide, la real lleva la flor rosa); Zigzag = Boozy (se mueve en zigzag y cambia de lado a mitad del tirón)")]
+        public TrucoJefe truco = TrucoJefe.Ninguno;
+        [Tooltip("Amagos: probabilidad (0-1) de que un aviso sea falso")]
+        [Range(0, 1)] public float probabilidadAmago = 0.35f;
+        [Tooltip("Amagos: resistencia (0-1) que recupera si tiras en un amago")]
+        [Range(0, 1)] public float castigoAmago = 0.06f;
+        [Tooltip("Copias: se divide al bajar su resistencia de estos valores (una vez cada uno)")]
+        public float[] umbralesCopias = { 0.7f, 0.45f };
+        [Tooltip("Copias: cuántas copias saca en cada división")]
+        public int[] copiasPorDivision = { 2, 3 };
+        [Tooltip("Copias: cuántos intercambios hace al barajarse en cada división")]
+        public int[] cambiosPorDivision = { 5, 8 };
+        [Tooltip("Copias: segundos que tarda cada intercambio (más bajo = más difícil seguirla)")]
+        public float[] duracionCambio = { 0.5f, 0.35f };
+        [Tooltip("Copias: si las flores se abren al parar de barajarse (no = hay que haberla seguido con la vista)")]
+        public bool[] floresAbiertasAlParar = { true, false };
+        [Tooltip("Copias: resistencia (0-1) que recupera si atrapas una copia")]
+        [Range(0, 1)] public float castigoCopia = 0.08f;
+        [Tooltip("Zigzag: cuánto se mueve de lado a lado en calma (m)")]
+        public float amplitudZigzag = 0.45f;
+        [Tooltip("Zigzag: cambios de lado por segundo")]
+        public float frecuenciaZigzag = 1.6f;
+        [Tooltip("Zigzag: cuántas veces cambia de lado a mitad de cada tirón")]
+        [Range(0, 3)] public int quiebrosPorTiron = 2;
     }
 }

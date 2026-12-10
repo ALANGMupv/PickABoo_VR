@@ -28,6 +28,14 @@ namespace PickABoo.Captura
 
         public void Chillido(bool fuerte = false) { m_Fuerte = fuerte; m_Chillidos++; }
         public void Quejido() => m_Quejidos++;
+        /// <summary>Gruñido grave y áspero (berrinche).</summary>
+        public void Grunido() => m_Grunidos++;
+        /// <summary>Risita "je-je-je" que baja (amagos, copias, cuando te gana).</summary>
+        public void Risa() => m_Risas++;
+
+        volatile int m_Grunidos, m_Risas;
+        int m_GrunidosVistos, m_RisasVistas, m_JesPendientes, m_Pausa;
+        float m_Aspereza, m_FaseAspera, m_FrecJe;
 
         void Awake()
         {
@@ -62,12 +70,35 @@ namespace PickABoo.Captura
                 m_QuejidosVistos = q;
                 Empezar(0.35f, 520f * m_Tono * variar, 240f * m_Tono * variar, 10f, 0.6f);
             }
-            if (m_N < 0) { for (int i = 0; i < data.Length; i++) data[i] = 0f; return; }
+            int gr = m_Grunidos, ri = m_Risas;
+            if (gr != m_GrunidosVistos)
+            {
+                m_GrunidosVistos = gr;
+                Empezar(0.6f, 170f * m_Tono * variar, 120f * m_Tono * variar, 5f, 0.9f);
+                m_Aspereza = 1f;
+            }
+            if (ri != m_RisasVistas)
+            {
+                m_RisasVistas = ri;
+                m_JesPendientes = 4;
+                m_FrecJe = 640f * m_Tono * variar;
+                m_Pausa = 0;
+            }
+            if (m_N < 0 && m_JesPendientes <= 0) { for (int i = 0; i < data.Length; i++) data[i] = 0f; return; }
 
             const float dosPi = Mathf.PI * 2f;
             for (int i = 0; i < data.Length; i += canales)
             {
                 float s = 0f;
+                // risa: "je" cortos con pausa, cada uno más grave
+                if (m_N < 0 && m_JesPendientes > 0 && --m_Pausa <= 0)
+                {
+                    m_JesPendientes--;
+                    m_Aspereza = 0f;
+                    Empezar(0.08f, m_FrecJe, m_FrecJe * 0.85f, 0f, 0.7f);
+                    m_FrecJe *= 0.88f;
+                    m_Pausa = (int)(0.06f * m_Fs);
+                }
                 if (m_N >= 0)
                 {
                     float k = m_N / (float)m_Largo;
@@ -80,9 +111,16 @@ namespace PickABoo.Captura
                     // voz de dibujo: fundamental + armónicos y un poco de aire
                     float voz = Mathf.Sin(ph) + 0.45f * Mathf.Sin(2f * ph) + 0.2f * Mathf.Sin(3f * ph) + 0.08f * Mathf.Sin(5f * ph);
                     voz += ((float)m_Rnd.NextDouble() * 2f - 1f) * 0.08f;
+                    if (m_Aspereza > 0f)
+                    {
+                        // gruñido: modulación rápida a ~35 Hz que lo hace rasposo
+                        m_FaseAspera += 35f / m_Fs; if (m_FaseAspera > 1f) m_FaseAspera -= 1f;
+                        voz *= 1f - m_Aspereza * 0.7f * (0.5f + 0.5f * Mathf.Sin(dosPi * m_FaseAspera));
+                        voz += ((float)m_Rnd.NextDouble() * 2f - 1f) * 0.35f * m_Aspereza;
+                    }
                     float env = Mathf.Min(1f, k / 0.06f) * Mathf.Min(1f, (1f - k) / 0.25f);
                     s = voz * env * m_Amp;
-                    if (++m_N >= m_Largo) m_N = -1;
+                    if (++m_N >= m_Largo) { m_N = -1; m_Aspereza = 0f; }
                 }
                 m_Lp += 0.18f * (s - m_Lp);          // suaviza lo más chillón
                 float o = m_Lp * volumen;

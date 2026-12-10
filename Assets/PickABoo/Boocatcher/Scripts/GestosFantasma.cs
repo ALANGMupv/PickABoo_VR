@@ -433,6 +433,8 @@ namespace PickABoo.Captura
 
             Vector2 objetivo = m_Camara ? Hacia(m_Camara.transform.position) : Vector2.zero;
             var estado = m_F.EstadoActual;
+            // Boobert en un amago: mira de reojo hacia donde suena su voz falsa (la pista para no picar)
+            if (m_F.Avisando && m_F.PosicionEco is Vector3 eco) objetivo = Hacia(eco);
             if (m_F.Mareado)
                 objetivo = new Vector2(Mathf.Cos(t * 9f), Mathf.Sin(t * 9f)) * 0.9f;
             else if (estado == FantasmaCapturable.Estado.Libre || (estado == FantasmaCapturable.Estado.Atrapado && !m_F.Tirando && !m_F.Avisando && !m_F.Enojado))
