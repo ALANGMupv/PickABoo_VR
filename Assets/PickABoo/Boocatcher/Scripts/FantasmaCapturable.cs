@@ -87,8 +87,20 @@ namespace PickABoo.Captura
         public bool Enojado => m_Fase == FaseTiron.Berrinche && EstadoActual == Estado.Atrapado;
         /// <summary>Copia falsa de Booboo: al aspirarla revienta.</summary>
         public bool EsCopia { get; private set; }
-        /// <summary>No se puede enganchar (Booboo barajándose).</summary>
+        /// <summary>No se puede enganchar (jefe haciendo su truco).</summary>
         public bool Intocable { get; set; }
+        /// <summary>Invisible (jefe teletransportándose): escala casi 0.</summary>
+        public bool Oculto { get; set; }
+        /// <summary>Aturdido por el jefe (estrellas): se queda quieto.</summary>
+        public bool Aturdido { get; set; }
+        /// <summary>En pelea de jefe usa los límites de toda la sala (puede ponerse a tu lado o detrás).</summary>
+        public bool UsarLimitesJefe { get; set; }
+        /// <summary>Zona amplia para las peleas de jefe (la pone la escena; null = la normal).</summary>
+        public static Bounds? LimitesJefe;
+        /// <summary>Tirones (ganados o perdidos) desde que lo enganchaste esta vez.</summary>
+        public int TironesDesdeEnganche { get; private set; }
+        /// <summary>Enganchado y en calma, entre tirones.</summary>
+        public bool EnCalma => EstadoActual == Estado.Atrapado && m_Fase == FaseTiron.Calma;
         /// <summary>Flor de Booboo (null en los demás).</summary>
         public FlorBooboo Flor { get; private set; }
         public Vector3 Ancla => m_Ancla;
@@ -149,7 +161,7 @@ namespace PickABoo.Captura
         SonidoFantasma m_Eco;                // Boobert: voz falsa en otro sitio
         bool m_CayoEnAmago;
         int m_SiguienteUmbralCopias;         // Booboo
-        PeleaBooboo m_Pelea, m_Jefe;         // la pelea (en la real) / el jefe de esta copia
+        PeleaBooboo m_Jefe;                  // el jefe de esta copia
         Vector3? m_DestinoInicial;
         float m_TRevelar;
         float m_Zigzag;                      // Boozy: peso del zigzag (entra y sale suave)
@@ -290,7 +302,7 @@ namespace PickABoo.Captura
                 // la real empieza con la flor abierta (rosa) para que se aprenda; las copias salen en capullo
                 Flor = FlorBooboo.Crear(orientacion != null ? orientacion : transform, transform.position + Vector3.up * perfil.altura * 0.47f,
                                         perfil.altura * 0.075f, EsCopia ? PeleaBooboo.ColorFlorFalsa : PeleaBooboo.ColorFlorReal, !EsCopia);
-                if (!EsCopia) m_Pelea = GetComponent<PeleaBooboo>() ? GetComponent<PeleaBooboo>() : gameObject.AddComponent<PeleaBooboo>();
+                if (!EsCopia && !GetComponent<PeleaBooboo>()) gameObject.AddComponent<PeleaBooboo>();
             }
             // la cara antes que la animación: necesita el modelo a su tamaño (el pop de aparición empieza en 0)
             m_Gestos = GetComponent<GestosFantasma>();
@@ -342,6 +354,7 @@ namespace PickABoo.Captura
                 if (EstadoActual == Estado.Libre)
                 {
                     EstadoActual = Estado.Atrapado;
+                    TironesDesdeEnganche = 0;
                     CambiarFase(FaseTiron.Calma);
                     m_ProximoTiron = Random.Range(0.5f, 0.8f);   // el primer tirón llega pronto
                 }
@@ -356,7 +369,12 @@ namespace PickABoo.Captura
             else if (EstadoActual == Estado.Atrapado)
             {
                 m_SinSuccion += dt;
-                if (m_SinSuccion > perfil.tiempoParaEscapar) { StartCoroutine(Escapar(false)); return; }
+                if (m_SinSuccion > perfil.tiempoParaEscapar)
+                {
+                    // un jefe no se va: se suelta y sigue la pelea (fallar cuesta tiempo, no progreso)
+                    if (EsJefe) SoltarCuerda(); else StartCoroutine(Escapar(false));
+                    return;
+                }
                 Resistencia01 = Mathf.Min(1f, Resistencia01 + perfil.recuperacionPorSegundo * dt);
             }
             else
@@ -372,7 +390,12 @@ namespace PickABoo.Captura
                 ActualizarTiron(dt, s);
                 TensionMaxima = Mathf.Max(TensionMaxima, Tension01);
                 if (EstadoActual != Estado.Atrapado) return;   // capturado en el remate
-                if (Tension01 >= 1f) { StartCoroutine(Escapar(true)); return; }
+                if (Tension01 >= 1f)
+                {
+                    if (EsJefe) { SoltarCuerda(); Curar(perfil.recuperaAlPerder); if (m_Captor) m_Captor.Golpeado(); }
+                    else StartCoroutine(Escapar(true));
+                    return;
+                }
             }
 
             ActualizarExpresion();
@@ -535,7 +558,6 @@ namespace PickABoo.Captura
         void Calmar()
         {
             EsAmago = false;
-            if (DebeDividirse(out int nivel)) { Dividir(nivel); return; }
             CambiarFase(FaseTiron.Calma);
             // agotado: vuelve a intentarlo enseguida
             m_ProximoTiron = EnRemate
@@ -604,19 +626,10 @@ namespace PickABoo.Captura
             m_Captor?.Quiebro(this);
         }
 
-        bool DebeDividirse(out int nivel)
+        /// <summary>Suelta la cuerda y queda libre (los jefes lo usan para escaparse y hacer su truco).</summary>
+        public void SoltarCuerda()
         {
-            nivel = m_SiguienteUmbralCopias;
-            if (perfil == null || perfil.truco != TrucoJefe.Copias || EsCopia || EnRemate || m_Pelea == null || perfil.umbralesCopias == null) return false;
-            bool toca = false;
-            while (m_SiguienteUmbralCopias < perfil.umbralesCopias.Length && Resistencia01 <= perfil.umbralesCopias[m_SiguienteUmbralCopias])
-            { m_SiguienteUmbralCopias++; toca = true; }
-            return toca;
-        }
-
-        /// <summary>Booboo: suelta la cuerda y se divide (lo demás lo lleva <see cref="PeleaBooboo"/>).</summary>
-        void Dividir(int nivel)
-        {
+            if (EstadoActual != Estado.Atrapado) return;
             m_Captor?.Soltar(this);
             EstadoActual = Estado.Libre;
             CambiarFase(FaseTiron.Calma);
@@ -624,12 +637,10 @@ namespace PickABoo.Captura
             m_SinAtacar = 0f;
             m_Boquilla = null;
             m_Arrastre = 0f;
+            EsAmago = false;
             Destello(k_GlowBlanco, 1.2f, 0.5f);
             if (m_Anim) { m_Anim.Golpe(-0.4f); m_Anim.Impulso(6f); }
             if (m_Voz) m_Voz.Risa();
-            m_Ancla += Vector3.up * 0.15f;
-            LimitarAncla();
-            m_Pelea.Dividir(nivel);
         }
 
         // ---- ganchos para PeleaBooboo
@@ -653,6 +664,37 @@ namespace PickABoo.Captura
                 m_PosVisual = m_Ancla;
                 m_VelVisual = Vector3.zero;
             }
+        }
+
+        /// <summary>El jefe se cura (te ha dado un ataque).</summary>
+        public void Curar(float cantidad)
+        {
+            Resistencia01 = Mathf.Min(1f, Resistencia01 + cantidad);
+            if (m_Gestos) m_Gestos.Burla();
+            if (m_Voz) m_Voz.Risa();
+        }
+
+        /// <summary>Daño directo (le devolviste un ataque). No baja de un poco para que el final sea el remate.</summary>
+        public void Danar(float cantidad)
+        {
+            Resistencia01 = Mathf.Max(0.02f, Resistencia01 - cantidad);
+            Destello(k_GlowBien, 1f, 0.4f);
+            if (m_Anim) m_Anim.Golpe(-0.4f);
+            if (m_Gestos) m_Gestos.Dolor(true);
+            if (m_Voz) m_Voz.Quejido();
+        }
+
+        /// <summary>Es el jefe de una pelea de jefe (no la copia).</summary>
+        public bool EsJefe => UsarLimitesJefe && !EsCopia;
+
+        /// <summary>Enciende el glow de un color (para los avisos del jefe).</summary>
+        public void Brillar(Color color, float pico, float duracion) => Destello(color, pico, duracion);
+
+        /// <summary>Vuelve a aparecer con un pop (tras teletransportarse).</summary>
+        public void Pop()
+        {
+            if (m_Anim) m_Anim.Reaparecer();
+            Destello(k_GlowBlanco, 1f, 0.4f);
         }
 
         /// <summary>Mientras dura la pelea de jefe no se aburre ni se va.</summary>
@@ -729,6 +771,7 @@ namespace PickABoo.Captura
         {
             TironesGanados++;
             TironesGanadosSesion++;
+            TironesDesdeEnganche++;
             if (perfecto) { Perfectos++; Combo++; ComboMaximo = Mathf.Max(ComboMaximo, Combo); }
             Tension01 = 0f;
             bool remate = TironDeRemate;
@@ -761,6 +804,7 @@ namespace PickABoo.Captura
         void PerderTiron()
         {
             TironesPerdidos++;
+            TironesDesdeEnganche++;
             Combo = 0;
             Resistencia01 = Mathf.Min(1f, Resistencia01 + perfil.recuperaAlPerder * (TironDeRemate ? 0.5f : 1f) * (1f - ProgresoContra));
             m_Hinchar = 0.12f;
@@ -796,7 +840,7 @@ namespace PickABoo.Captura
 
         void LimitarAncla()
         {
-            if (LimitesZona is Bounds b)
+            if ((UsarLimitesJefe && LimitesJefe != null ? LimitesJefe : LimitesZona) is Bounds b)
             {
                 m_Ancla = b.ClosestPoint(m_Ancla);
                 // en altura cuenta su tamaño, y arriba deja hueco para los textos ("!", "¡TIRA!")
@@ -804,6 +848,7 @@ namespace PickABoo.Captura
                 float bajo = b.min.y + medio, alto = Mathf.Max(bajo, b.max.y - medio - 0.35f);
                 m_Ancla.y = Mathf.Clamp(m_Ancla.y, bajo, alto);
             }
+            SacarDeObjetos();
             // nunca pegado a la boquilla (si te acercas con el arma, se aparta)
             if (m_Boquilla != null)
             {
@@ -812,6 +857,41 @@ namespace PickABoo.Captura
                 if (dist < DistanciaMinima)
                     m_Ancla = m_Boquilla.position + (dist > 0.001f ? d / dist : m_Boquilla.forward) * DistanciaMinima;
             }
+        }
+
+        static readonly Collider[] s_Solapes = new Collider[8];
+
+        /// <summary>Si el ancla ha quedado dentro de un mueble o pared, la lleva al hueco libre más cercano hacia el jugador.</summary>
+        void SacarDeObjetos()
+        {
+            float r = (perfil != null ? perfil.altura * 0.5f : 0.35f) * 0.6f;
+            if (!Bloqueado(m_Ancla, r)) return;
+            Vector3 inicio = m_Ancla;
+            Vector3 hacia = m_Camara ? m_Camara.position : inicio + Vector3.back;
+            hacia.y = inicio.y;
+            if (Bloqueado(hacia, r)) return;   // todo ocupado (p. ej. un volumen grande): mejor no tocar nada
+            for (int k = 1; k <= 12; k++)
+            {
+                Vector3 p = Vector3.Lerp(inicio, hacia, k / 12f);
+                if (!Bloqueado(p, r)) { m_Ancla = p; return; }
+            }
+            for (int k = 1; k <= 8; k++)
+            {
+                Vector3 p = inicio + Vector3.up * 0.1f * k;
+                if (!Bloqueado(p, r)) { m_Ancla = p; return; }
+            }
+        }
+
+        static bool Bloqueado(Vector3 p, float r)
+        {
+            int n = Physics.OverlapSphereNonAlloc(p, r, s_Solapes, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                var c = s_Solapes[i];
+                if (c == null || c is CharacterController || c.attachedRigidbody != null) continue;
+                return true;
+            }
+            return false;
         }
 
         void ActualizarExpresion()
@@ -891,7 +971,7 @@ namespace PickABoo.Captura
             // aviso: primero se hincha y al final se encoge (carrerilla) para salir disparado
             m_Hinchar = Mathf.Lerp(m_Hinchar, Avisando ? Mathf.Lerp(0.12f, -0.1f, Carrerilla) : 0f, 1f - Mathf.Exp(-18f * dt));
             m_Inclinar = Mathf.Lerp(m_Inclinar, Tirando ? 1f : 0f, 1f - Mathf.Exp(-8f * dt));
-            transform.localScale = Vector3.one * m_EscalaBase * (1f + m_Hinchar);
+            transform.localScale = Vector3.one * m_EscalaBase * (1f + m_Hinchar) * (Oculto ? 0.0001f : 1f);
             Orientar();
         }
 

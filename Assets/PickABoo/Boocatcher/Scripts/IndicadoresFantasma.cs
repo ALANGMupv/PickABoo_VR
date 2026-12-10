@@ -192,7 +192,7 @@ namespace PickABoo.Captura
             }
 
             // estrellas girando cuando está mareado
-            bool mareado = m_F.Mareado;
+            bool mareado = m_F.Mareado || m_F.Aturdido;
             for (int i = 0; i < m_Estrellas.Length; i++)
             {
                 m_Estrellas[i].gameObject.SetActive(mareado);

@@ -344,7 +344,7 @@ namespace PickABoo.Captura
             if (e == FantasmaCapturable.Estado.Capturado) return k_Panico;
             if (e == FantasmaCapturable.Estado.Libre) return k_Tranquilo;
             if (m_F.Enojado) return k_Enojado;
-            if (m_F.Mareado) return k_Mareado;
+            if (m_F.Mareado || m_F.Aturdido) return k_Mareado;
             if (m_F.Tirando) return k_Esfuerzo;
             if (m_F.Avisando) return k_Malicioso;
             if (m_F.EnRemate) return k_Agotado;

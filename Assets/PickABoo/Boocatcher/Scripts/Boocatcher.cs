@@ -150,8 +150,12 @@ namespace PickABoo.Captura
         Coroutine m_Tiempo;
         float m_DestelloCuerda;
 
+        /// <summary>El Boocatcher de la escena (para los ataques de los jefes).</summary>
+        public static Boocatcher Activo { get; private set; }
+
         void Awake()
         {
+            Activo = this;
             m_Agarre = GetComponent<XRGrabInteractable>();
             m_Agarre.selectEntered.AddListener(AlCoger);
             m_Agarre.selectExited.AddListener(AlSoltar);
@@ -400,6 +404,37 @@ namespace PickABoo.Captura
             if (m_Sonido) m_Sonido.Tic(0.9f);
         }
 
+        /// <summary>El punto está dentro del cono de succión con el motor encendido (para aspirar ataques).</summary>
+        public bool EnCono(Vector3 punto, float radio = 0.1f)
+        {
+            if (m_Motor < 0.05f || boquilla == null) return false;
+            Vector3 d = punto - boquilla.position;
+            float dist = d.magnitude;
+            if (dist > alcance || dist < 0.01f) return false;
+            float margen = Mathf.Rad2Deg * Mathf.Atan2(radio, dist);
+            return Vector3.Angle(boquilla.forward, d) <= anguloCono + margen;
+        }
+
+        public Vector3 PosicionBoquilla => boquilla != null ? boquilla.position : transform.position;
+
+        /// <summary>Aspiraste un ataque del jefe: sorbo, campanita y chispas.</summary>
+        public void AtaqueAbsorbido(Vector3 donde)
+        {
+            VibracionMando.Pulso(m_Mano, 0.7f, 0.1f);
+            m_DestelloCuerda = 1f;
+            m_Retroceso = 0.6f;
+            if (m_Sonido) { m_Sonido.Pop(false); m_Sonido.Recompensa(2, 0); }
+            if (m_Particulas) for (int i = 0; i < 25; i++) EmitirEn(donde, 0.1f, 1.5f);
+        }
+
+        /// <summary>Un ataque del jefe te ha dado: golpe fuerte en la mano.</summary>
+        public void Golpeado()
+        {
+            VibracionMando.Pulso(m_Mano, 1f, 0.3f);
+            m_Retroceso = 1f;
+            if (m_Sonido) m_Sonido.Clac();
+        }
+
         /// <summary>Sonido y vibración de cada estrella del panel de resultado.</summary>
         public void SonarEstrella(int indice)
         {
@@ -449,7 +484,7 @@ namespace PickABoo.Captura
                 float angulo = Vector3.Angle(eje, d);
                 float margen = Mathf.Rad2Deg * Mathf.Atan2(f.transform.lossyScale.y * 0.25f, dist);
                 if (angulo > anguloCono + margen) continue;
-                if (Tapado(origen, d / dist, dist - 0.2f)) continue;
+                if (Tapado(origen, d / dist, dist, f)) continue;
                 float centrado = 1f - Mathf.Clamp01(angulo / (anguloCono + margen));
                 float puntuacion = centrado - dist / alcance * 0.3f;
                 if (puntuacion > puntuacionMejor) { puntuacionMejor = puntuacion; mejor = f; centradoMejor = centrado; }
@@ -460,14 +495,27 @@ namespace PickABoo.Captura
         readonly RaycastHit[] m_Golpes = new RaycastHit[8];
 
         // Algo fijo (pared, mueble) entre la boquilla y el fantasma. No cuentan el jugador ni los objetos que se cogen.
-        bool Tapado(Vector3 origen, Vector3 dir, float dist)
+        readonly Collider[] m_Solapes = new Collider[8];
+
+        /// <summary>
+        /// Hay algo fijo entre la boquilla y el fantasma. El rayo se queda a un radio del fantasma y no cuentan
+        /// los objetos en los que el fantasma está metido (si atraviesa un mueble, se le puede seguir enganchando).
+        /// </summary>
+        bool Tapado(Vector3 origen, Vector3 dir, float dist, FantasmaCapturable f)
         {
-            if (dist <= 0f) return false;
-            int n = Physics.RaycastNonAlloc(origen, dir, m_Golpes, dist, obstaculos, QueryTriggerInteraction.Ignore);
+            float radio = f.perfil ? f.perfil.altura * 0.5f : 0.3f;
+            float hasta = dist - radio;
+            if (hasta <= 0f) return false;
+            int n = Physics.RaycastNonAlloc(origen, dir, m_Golpes, hasta, obstaculos, QueryTriggerInteraction.Ignore);
+            if (n == 0) return false;
+            int solapes = Physics.OverlapSphereNonAlloc(f.transform.position, radio, m_Solapes, obstaculos, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < n; i++)
             {
                 var c = m_Golpes[i].collider;
                 if (c == null || c is CharacterController || c.attachedRigidbody != null) continue;
+                bool envuelve = false;
+                for (int k = 0; k < solapes; k++) if (m_Solapes[k] == c) { envuelve = true; break; }
+                if (envuelve) continue;
                 return true;
             }
             return false;

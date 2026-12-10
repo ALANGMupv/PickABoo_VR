@@ -19,6 +19,9 @@ namespace PickABoo.Captura
         [Tooltip("Ancho (x) y fondo (z) de esa zona: no salen fuera (ni se meten en paredes o muebles grandes)")]
         public Vector2 tamanoSala = new Vector2(6.6f, 6.6f);
         public float esperaEntreFantasmas = 2f;
+        [Tooltip("Zona de las peleas de jefe: toda la sala (pueden ponerse a tu lado o detrás)")]
+        public Vector3 centroSalaJefe = Vector3.zero;
+        public Vector2 tamanoSalaJefe = new Vector2(4.3f, 8.3f);
 
         int m_Perfil;
         FantasmaCapturable m_Actual;
@@ -35,9 +38,10 @@ namespace PickABoo.Captura
             // los fantasmas no salen de la sala al dar tirones (alto: de 0,5 a 2,3 m)
             // en altura: de 0,5 a 2,15 m (techo de la sala a 2,3)
             FantasmaCapturable.LimitesZona = new Bounds(new Vector3(centroSala.x, 1.325f, centroSala.z), new Vector3(tamanoSala.x, 1.65f, tamanoSala.y));
+            FantasmaCapturable.LimitesJefe = new Bounds(new Vector3(centroSalaJefe.x, 1.325f, centroSalaJefe.z), new Vector3(tamanoSalaJefe.x, 1.65f, tamanoSalaJefe.y));
         }
 
-        void OnDestroy() => FantasmaCapturable.LimitesZona = null;
+        void OnDestroy() { FantasmaCapturable.LimitesZona = null; FantasmaCapturable.LimitesJefe = null; }
 
         void Update()
         {
@@ -50,7 +54,9 @@ namespace PickABoo.Captura
                     if (kb[teclas[i]].wasPressedThisFrame) { m_Perfil = i; Sacar(); }
             }
 
-            if (m_Actual == null && m_Espera >= 0f)
+            // los jefes no salen solos: solo con su tecla (o R)
+            bool esJefe = PerfilActual != null && PerfilActual.truco != TrucoJefe.Ninguno;
+            if (m_Actual == null && m_Espera >= 0f && !esJefe)
             {
                 m_Espera -= Time.deltaTime;
                 if (m_Espera < 0f) Sacar();

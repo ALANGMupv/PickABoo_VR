@@ -44,6 +44,9 @@ namespace PickABoo.Captura
             m_VelS = 0f;
         }
 
+        /// <summary>Vuelve a salir con el "pop" de aparición.</summary>
+        public void Reaparecer() { m_Aparecer = 0f; m_VelAparecer = 0f; }
+
         /// <summary>Empujón a la gelatina. Positivo = sale estirado.</summary>
         public void Impulso(float velocidad) => m_VelS += velocidad * intensidad;
 

@@ -85,16 +85,34 @@ namespace PickABoo.Captura
         [Range(0, 1)] public float probabilidadAmago = 0.35f;
         [Tooltip("Amagos: resistencia (0-1) que recupera si tiras en un amago")]
         [Range(0, 1)] public float castigoAmago = 0.06f;
-        [Tooltip("Copias: se divide al bajar su resistencia de estos valores (una vez cada uno)")]
-        public float[] umbralesCopias = { 0.7f, 0.45f };
-        [Tooltip("Copias: cuántas copias saca en cada división")]
+        [Tooltip("Copias: cuántas copias saca en la fase 2 y en la fase 3")]
         public int[] copiasPorDivision = { 2, 3 };
-        [Tooltip("Copias: cuántos intercambios hace al barajarse en cada división")]
-        public int[] cambiosPorDivision = { 5, 8 };
-        [Tooltip("Copias: segundos que tarda cada intercambio (más bajo = más difícil seguirla)")]
-        public float[] duracionCambio = { 0.5f, 0.35f };
-        [Tooltip("Copias: si las flores se abren al parar de barajarse (no = hay que haberla seguido con la vista)")]
-        public bool[] floresAbiertasAlParar = { true, false };
+        [Tooltip("Copias: grados por segundo que gira el carrusel en la fase 2 y en la fase 3")]
+        public float[] velocidadCarrusel = { 35f, 25f };
+        [Tooltip("Copias: segundos que giran en carrusel antes de ponerse en fila para barajarse")]
+        public float duracionCarrusel = 4f;
+        [Tooltip("Copias: cada cuántos segundos se abren un momento las flores en el carrusel (pista)")]
+        public float parpadeoFlores = 1.5f;
+        [Tooltip("Copias: intercambios al barajarse en la fase 2 y en la fase 3")]
+        public int[] cambiosPorDivision = { 5, 7 };
+        [Tooltip("Copias: segundos de cada intercambio en la fase 2 y en la fase 3 (más bajo = más difícil seguirla)")]
+        public float[] duracionCambio = { 0.5f, 0.38f };
+
+        [Header("Pelea de jefe")]
+        [Tooltip("Fase 2 por debajo del primero, fase 3 por debajo del segundo (resistencia 0-1)")]
+        public float[] umbralesFase = { 0.7f, 0.4f };
+        [Tooltip("Tirones (ganados o perdidos) seguidos antes de que se suelte para hacer su truco")]
+        public int tironesPorRonda = 2;
+        [Tooltip("Segundos entre ataques en cada fase (1, 2 y 3)")]
+        public float[] cadaCuantoAtaca = { 4f, 3f, 3f };
+        [Tooltip("Velocidad de sus proyectiles (m/s)")]
+        public float velocidadProyectil = 2f;
+        [Tooltip("Resistencia (0-1) que pierde si aspiras uno de sus ataques")]
+        [Range(0, 1)] public float danoAtaqueAbsorbido = 0.05f;
+        [Tooltip("Resistencia (0-1) que recupera si su ataque te da")]
+        [Range(0, 1)] public float curaAlGolpear = 0.03f;
+        [Tooltip("Radio del círculo alrededor del jugador por el que se mueve (m)")]
+        public float radioPelea = 1.9f;
         [Tooltip("Copias: resistencia (0-1) que recupera si atrapas una copia")]
         [Range(0, 1)] public float castigoCopia = 0.08f;
         [Tooltip("Zigzag: cuánto se mueve de lado a lado en calma (m)")]

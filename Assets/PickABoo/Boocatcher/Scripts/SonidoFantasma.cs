@@ -32,6 +32,10 @@ namespace PickABoo.Captura
         public void Grunido() => m_Grunidos++;
         /// <summary>Risita "je-je-je" que baja (amagos, copias, cuando te gana).</summary>
         public void Risa() => m_Risas++;
+        /// <summary>Zumbido que sube: va a lanzar un ataque.</summary>
+        public void Carga() => m_Cargas++;
+        volatile int m_Cargas;
+        int m_CargasVistas;
 
         volatile int m_Grunidos, m_Risas;
         int m_GrunidosVistos, m_RisasVistas, m_JesPendientes, m_Pausa;
@@ -70,7 +74,13 @@ namespace PickABoo.Captura
                 m_QuejidosVistos = q;
                 Empezar(0.35f, 520f * m_Tono * variar, 240f * m_Tono * variar, 10f, 0.6f);
             }
-            int gr = m_Grunidos, ri = m_Risas;
+            int gr = m_Grunidos, ri = m_Risas, ca = m_Cargas;
+            if (ca != m_CargasVistas)
+            {
+                m_CargasVistas = ca;
+                Empezar(0.45f, 220f * m_Tono, 900f * m_Tono, 16f, 0.55f);
+                m_Aspereza = 0.25f;
+            }
             if (gr != m_GrunidosVistos)
             {
                 m_GrunidosVistos = gr;
