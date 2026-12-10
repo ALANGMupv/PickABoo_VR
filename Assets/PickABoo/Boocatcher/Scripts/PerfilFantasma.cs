@@ -116,6 +116,16 @@ namespace PickABoo.Captura
         [Tooltip("Solo ataca si está dentro de este ángulo de hacia donde miras (nada por la espalda)")]
         public float anguloVisionAtaque = 55f;
 
+        [Header("Bromas (Boobert)")]
+        [Tooltip("Segundos que asoma por un portal en cada fase (la ventana para engancharlo)")]
+        public float[] asomaSegundos = { 1.6f, 1.3f, 1.0f };
+        [Tooltip("Segundos desde que se cuela detrás de ti hasta el ¡BOO! en cada fase")]
+        public float[] avisoSusto = { 2.2f, 2f, 1.6f };
+        [Tooltip("Margen tras el ¡BOO! para apuntarle y asustarlo tú a él")]
+        public float ventanaContraSusto = 0.5f;
+        [Tooltip("Segundos que queda asustado (enganchable) tras el contra-susto")]
+        public float asustadoSegundos = 5f;
+
         [Header("Embestida (Boozy)")]
         [Tooltip("Segundos que carga la embestida (vibra, chispas y el rayo marca por dónde va a pasar)")]
         public float cargaEmbestida = 2.5f;

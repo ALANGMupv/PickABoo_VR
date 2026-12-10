@@ -15,8 +15,11 @@ namespace PickABoo.Captura
     public class SonidoJefe : MonoBehaviour
     {
         public enum Modo { Silencio, Vals, Suspense }
-        /// <summary>Feria = vals de caja de música (Booboo). Electro = 4/4 rápido con bombo y arpegio (Boozy).</summary>
-        public enum Estilo { Feria, Electro }
+        /// <summary>
+        /// Feria = vals de caja de música (Booboo). Electro = 4/4 rápido con bombo y arpegio (Boozy).
+        /// Travieso = pizzicato de puntillas en swing con xilófono, de dibujo animado (Boobert).
+        /// </summary>
+        public enum Estilo { Feria, Electro, Travieso }
 
         [Range(0, 1)] public float volumen = 0.22f;
         public Estilo estilo = Estilo.Feria;
@@ -45,6 +48,17 @@ namespace PickABoo.Captura
         };
         static readonly int[] k_Arpegio = { 0, 1, 2, 3, 2, 1, 2, 3, 0, 1, 2, 3, 3, 2, 1, 0 };
 
+        const float k_BpmTravieso = 124f;
+        // travieso en Do menor: corcheas en swing (8 por compás, 4 compases); -1 = silencio
+        static readonly int[] k_MelodiaTravieso =
+        {
+            72, -1, 75, -1, 77, 78, 79, -1,
+            82, -1, 79, -1, 75, -1, 72, -1,
+            72, -1, 75, -1, 77, 78, 79, 82,
+            84, 83, 82, -1, 79, -1, -1, -1,
+        };
+        static readonly int[] k_BajoTravieso = { 36, 41, 36, 43 };
+
         enum Tipo { Campana, Bajo, Clic, Barrido, Puf, Metal, Trombon, Bombo, Charles, Caja, Cuadrada, Sierra }
 
         struct Voz
@@ -64,6 +78,8 @@ namespace PickABoo.Captura
         volatile float m_Intensidad, m_Tempo = 1f;
         volatile int m_Div, m_Rev, m_Aci, m_Fal, m_Cho, m_Reb, m_Chi, m_Tru;
         int m_TruV;
+        volatile int m_Boo, m_Asu, m_Ped, m_Con;
+        int m_BooV, m_AsuV, m_PedV, m_ConV;
         volatile int m_Estilo;
         int m_DivV, m_RevV, m_AciV, m_FalV, m_ChoV, m_RebV, m_ChiV;
 
@@ -84,6 +100,14 @@ namespace PickABoo.Captura
         public void Chispazo() => m_Chi++;
         /// <summary>Trueno lejano que retumba.</summary>
         public void Trueno() => m_Tru++;
+        /// <summary>¡BOO!: golpe de susto (stab de metales y caída).</summary>
+        public void Boo() => m_Boo++;
+        /// <summary>Lo asustaste tú: silbato que sube, platillo y fanfarria corta.</summary>
+        public void Asustado() => m_Asu++;
+        /// <summary>Pedorreta burlona.</summary>
+        public void Pedorreta() => m_Ped++;
+        /// <summary>Matasuegras de fiesta con confeti.</summary>
+        public void Confeti() => m_Con++;
 
         public static SonidoJefe Crear(string nombre)
         {
@@ -205,6 +229,66 @@ namespace PickABoo.Captura
             Tocar(Tipo.Sierra, 1580f, 170f, 0.35f, 0.25f, 6f);
         }
 
+        void GolpeBoo()
+        {
+            Tocar(Tipo.Puf, 0f, 0f, 0.5f, 1.2f, 6f);
+            foreach (int m in new[] { 61, 67, 70, 76 }) Tocar(Tipo.Metal, Hz(m), Hz(m - 1), 0.45f, 0.2f, 0f);
+            Tocar(Tipo.Barrido, 1100f, 140f, 0.55f, 0.35f, 0f, 0.05f);
+            Tocar(Tipo.Bombo, 120f, 35f, 0.5f, 1f, 6f);
+        }
+
+        void GolpeAsustado()
+        {
+            Tocar(Tipo.Barrido, 420f, 2300f, 0.45f, 0.35f, 0f, 0f, false, 0.03f);   // silbato que sube
+            Tocar(Tipo.Charles, 0f, 0f, 0.9f, 0.8f, 4f, 0.4f);
+            int[] arp = { 72, 76, 79, 84 };
+            for (int i = 0; i < arp.Length; i++) Tocar(Tipo.Campana, Hz(arp[i]), Hz(arp[i]), 0.5f, 0.3f, 6f, 0.4f + i * 0.07f);
+        }
+
+        void GolpePedorreta()
+        {
+            Tocar(Tipo.Trombon, 95f, 82f, 0.7f, 0.55f, 0f, 0f, false, 0.14f);
+            Tocar(Tipo.Sierra, 98f, 85f, 0.7f, 0.2f, 2f, 0f, false, 0.12f);
+        }
+
+        void GolpeConfeti()
+        {
+            Tocar(Tipo.Cuadrada, 500f, 560f, 0.45f, 0.4f, 1f, 0f, false, 0.02f);   // matasuegras
+            for (int i = 0; i < 6; i++) Tocar(Tipo.Clic, 2400f + i * 300f, 2400f + i * 300f, 0.05f, 0.25f, 60f, 0.05f + i * 0.045f);
+        }
+
+        /// <summary>Una corchea del travieso (8 por compás, 4 compases); las de contratiempo van retrasadas (swing).</summary>
+        void PasoTravieso(int paso, int modo)
+        {
+            int i = paso % 32;
+            int compas = i / 8, s = i % 8;
+            float corchea = 60f / (k_BpmTravieso * Mathf.Clamp(m_Tempo, 0.3f, 3f)) / 2f;
+            float swing = s % 2 == 1 ? corchea * 0.33f : 0f;
+            float raiz = Hz(k_BajoTravieso[compas]);
+            if (modo == (int)Modo.Vals)
+            {
+                // pizzicato "bum" en los tiempos y "chic" de madera a contratiempo
+                if (s == 0 || s == 4) Tocar(Tipo.Bajo, raiz, raiz, 0.3f, 0.6f, 12f, swing, true);
+                if (s == 2 || s == 6) Tocar(Tipo.Clic, 1600f, 1600f, 0.06f, 0.3f, 50f, swing, true);
+                if (s == 3 || s == 7) Tocar(Tipo.Bajo, raiz * 1.5f, raiz * 1.5f, 0.2f, 0.3f, 16f, swing, true);
+                int nota = k_MelodiaTravieso[i];
+                if (nota >= 0 && (m_Intensidad > 0.5f || s % 2 == 0))
+                    Tocar(Tipo.Campana, Hz(nota), Hz(nota), 0.35f, 0.32f, 11f, swing, true);   // xilófono
+                if (m_Intensidad > 0.75f && s % 2 == 1) Tocar(Tipo.Charles, 0f, 0f, 0.04f, 0.18f, 70f, swing, true);
+            }
+            else if (modo == (int)Modo.Suspense)
+            {
+                // de puntillas: pizzicato cromático que sube y un clic en cada paso
+                if (s % 2 == 0)
+                {
+                    float n = Hz(36 + (i / 2) % 8);
+                    Tocar(Tipo.Bajo, n, n, 0.18f, 0.45f, 18f, 0f, true);
+                    Tocar(Tipo.Clic, 900f, 900f, 0.04f, 0.2f, 60f, 0f, true);
+                }
+                if (i == 30) Tocar(Tipo.Campana, Hz(84), Hz(83), 0.8f, 0.12f, 4f, 0f, true);
+            }
+        }
+
         /// <summary>Un paso de semicorchea del electro (16 por compás, 4 compases).</summary>
         void PasoElectro(int paso, int modo)
         {
@@ -282,12 +366,20 @@ namespace PickABoo.Captura
             if (cz != m_ChiV) { m_ChiV = cz; GolpeChispazo(); }
             int tr = m_Tru;
             if (tr != m_TruV) { m_TruV = tr; GolpeTrueno(); }
+            int bo = m_Boo, asu = m_Asu, pe = m_Ped, co = m_Con;
+            if (bo != m_BooV) { m_BooV = bo; GolpeBoo(); }
+            if (asu != m_AsuV) { m_AsuV = asu; GolpeAsustado(); }
+            if (pe != m_PedV) { m_PedV = pe; GolpePedorreta(); }
+            if (co != m_ConV) { m_ConV = co; GolpeConfeti(); }
             bool electro = m_Estilo == (int)Estilo.Electro;
+            bool travieso = m_Estilo == (int)Estilo.Travieso;
 
             int modo = m_Modo;
             float objetivoVol = modo == (int)Modo.Silencio ? 0f : m_Intensidad;
             float paso = electro
                 ? Mathf.Clamp(m_Tempo, 0.3f, 3f) * k_BpmElectro / 60f * 4f / m_Fs   // en semicorcheas
+                : travieso
+                ? Mathf.Clamp(m_Tempo, 0.3f, 3f) * k_BpmTravieso / 60f * 2f / m_Fs   // en corcheas
                 : (modo == (int)Modo.Suspense ? 0.75f : 1f) * Mathf.Clamp(m_Tempo, 0.3f, 3f) * k_Bpm / 60f / m_Fs;
             float pasoVol = 1f / (0.6f * m_Fs);
             const float dosPi = Mathf.PI * 2f;
@@ -299,7 +391,7 @@ namespace PickABoo.Captura
                 {
                     m_Beat += paso;
                     int b = (int)m_Beat;
-                    if (b != m_BeatEntero) { m_BeatEntero = b; if (electro) PasoElectro(b, modo); else Pulso(b, modo); }
+                    if (b != m_BeatEntero) { m_BeatEntero = b; if (electro) PasoElectro(b, modo); else if (travieso) PasoTravieso(b, modo); else Pulso(b, modo); }
                 }
                 m_Vol = Mathf.MoveTowards(m_Vol, objetivoVol, pasoVol);
 

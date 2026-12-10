@@ -320,6 +320,8 @@ namespace PickABoo.Captura
             }
             if (perfil != null && perfil.truco == TrucoJefe.Zigzag && !EsCopia && !GetComponent<PeleaBoozy>())
                 gameObject.AddComponent<PeleaBoozy>();
+            if (perfil != null && perfil.truco == TrucoJefe.Amagos && !EsCopia && !GetComponent<PeleaBoobert>())
+                gameObject.AddComponent<PeleaBoobert>();
             // la cara antes que la animación: necesita el modelo a su tamaño (el pop de aparición empieza en 0)
             m_Gestos = GetComponent<GestosFantasma>();
             if (!m_Gestos) m_Gestos = gameObject.AddComponent<GestosFantasma>();

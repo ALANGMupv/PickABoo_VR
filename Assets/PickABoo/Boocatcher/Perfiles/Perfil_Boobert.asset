@@ -13,7 +13,10 @@ MonoBehaviour:
   m_Name: Perfil_Boobert
   m_EditorClassIdentifier: Assembly-CSharp::PickABoo.Captura.PerfilFantasma
   nombre: Boobert
-  color: {r: 0.7490196, g: 0.8392157, b: 1, a: 1}
+  color: {r: 0.55, g: 0.78, b: 1, a: 1}
+  fuerzaColor: 1
+  brilloColor: 0.7
+  colorGlow: {r: 0.7, g: 1.2, b: 2, a: 1}
   altura: 0.75
   resistencia: 12
   recuperacionPorSegundo: 0.15
