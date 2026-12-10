@@ -16,6 +16,7 @@ MonoBehaviour:
   color: {r: 1, g: 0.7, b: 0.88, a: 1}
   fuerzaColor: 1
   brilloColor: 0.7
+  colorGlow: {r: 1.7, g: 0.85, b: 1.35, a: 1}
   altura: 0.8
   resistencia: 14
   recuperacionPorSegundo: 0.15

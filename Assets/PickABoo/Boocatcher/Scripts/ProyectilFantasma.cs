@@ -11,7 +11,7 @@ namespace PickABoo.Captura
     /// </summary>
     public class ProyectilFantasma : MonoBehaviour
     {
-        enum Paso { Carga, Vuelo, Absorbido }
+        enum Paso { Carga, Vuelo, Absorbido, Flotando, Orbita }
 
         const float k_Vida = 4f;
         const float k_RadioGolpe = 0.28f;
@@ -39,13 +39,24 @@ namespace PickABoo.Captura
 
         /// <summary>Todos los ataques que existen (para la mira del Boocatcher).</summary>
         public static readonly List<ProyectilFantasma> Activos = new List<ProyectilFantasma>();
-        /// <summary>Se puede aspirar ahora (cargando o en vuelo).</summary>
-        public bool Absorbible => m_Paso != Paso.Absorbido;
+        /// <summary>Se puede aspirar ahora (cargando o en vuelo; con soloEnVuelo, solo en el aire).</summary>
+        public bool Absorbible => m_Paso != Paso.Absorbido && m_Paso != Paso.Orbita && !(soloEnVuelo && m_Paso == Paso.Carga);
+
+        /// <summary>No se puede aspirar mientras el fantasma lo carga (Boozy): hay que interceptarlo en el aire.</summary>
+        [System.NonSerialized] public bool soloEnVuelo;
+        // bola en curva (Boozy): sale hacia un lado y cierra hacia tu cabeza; solo se aspira lejos del jefe
+        bool m_Curva;
+        Vector3 m_P0, m_P1, m_Lado;
+        float m_DurCurva = 2f;
+        const float k_AnguloLejosJefe = 20f;
+
+        bool m_NoCuenta, m_Corazon;      // las chispas flotantes no cuentan como ataque en el aire
+        float m_Vida = 4f;
 
         void OnEnable() { EnVuelo++; Activos.Add(this); }
         void OnDisable()
         {
-            EnVuelo--;
+            if (!m_NoCuenta) EnVuelo--;
             Activos.Remove(this);
             if (m_Anillo) Destroy(m_Anillo.gameObject);
             if (m_OrigenF != null) m_OrigenF.CargandoAtaque = 0f;
@@ -63,10 +74,85 @@ namespace PickABoo.Captura
             p.m_Velocidad = velocidad;
             p.m_OrigenF = origen.GetComponent<FantasmaCapturable>();
             if (jefe != null && jefe.Real != null && jefe.Real.perfil != null) p.m_DurCarga = Mathf.Max(0.3f, jefe.Real.perfil.cargaAtaque);
+            p.m_Corazon = corazon;
             p.Construir(corazon);
             var voz = origen.GetComponent<SonidoFantasma>();
             if (voz) voz.Carga();
             return p;
+        }
+
+        Color ColorHumo => Color.Lerp(m_Color, Color.white, 0.55f);
+
+        /// <summary>Bola que gira sobre el jefe (escudo visible de Boozy): no ataca ni se puede aspirar; él la mueve.</summary>
+        public static ProyectilFantasma Orbitar(PeleaJefe jefe, Vector3 posicion, Color color)
+        {
+            var go = new GameObject("BolaOrbita");
+            go.transform.position = posicion;
+            var p = go.AddComponent<ProyectilFantasma>();
+            EnVuelo--;   // no bloquea los ataques
+            p.m_NoCuenta = true;
+            p.m_Jefe = jefe;
+            p.m_Color = color;
+            p.Construir(false);
+            p.m_Forma.localScale = Vector3.one * 0.5f;
+            p.m_Paso = Paso.Orbita;
+            if (p.m_Anillo) Destroy(p.m_Anillo.gameObject);
+            return p;
+        }
+
+        public void Colocar(Vector3 posicion) => transform.position = posicion;
+
+        /// <summary>Aviso antes de lanzarla (k 0-1): crece y parpadea.</summary>
+        public void Avisar(float k)
+        {
+            if (m_Forma == null) return;
+            float parpadeo = Mathf.Sin(Time.time * Mathf.Lerp(12f, 40f, k)) > 0f ? 1.25f : 0.85f;
+            m_Forma.localScale = Vector3.one * Mathf.Lerp(0.5f, 1f, k) * parpadeo;
+        }
+
+        /// <summary>La suelta en curva: sale hacia 'lado' y cierra hacia tu cabeza en 'duracion' segundos.</summary>
+        public void LanzarCurva(Vector3 lado, float duracion)
+        {
+            if (m_Paso != Paso.Orbita) return;
+            m_NoCuenta = false;
+            EnVuelo++;
+            soloEnVuelo = true;
+            m_Curva = true;
+            m_Lado = lado.normalized;
+            m_DurCurva = Mathf.Max(0.6f, duracion);
+            m_P0 = transform.position;
+            m_P1 = m_P0 + m_Lado * Random.Range(1.8f, 2.2f) + Vector3.up * 0.3f;
+            m_Paso = Paso.Vuelo;
+            m_T = 0f;
+            m_Forma.localScale = Vector3.one;
+            if (m_Estela) m_Estela.emitting = true;
+        }
+
+        /// <summary>
+        /// Chispa suelta que flota quieta unos segundos: no ataca, solo se puede aspirar (Boozy la suelta al estamparse).
+        /// </summary>
+        public static ProyectilFantasma Flotar(PeleaJefe jefe, Vector3 posicion, Color color, float vida)
+        {
+            var go = new GameObject("ChispaSuelta");
+            go.transform.position = posicion;
+            var p = go.AddComponent<ProyectilFantasma>();
+            EnVuelo--;   // no bloquea los ataques
+            p.m_NoCuenta = true;
+            p.m_Jefe = jefe;
+            p.m_Color = color;
+            p.m_Vida = vida;
+            p.Construir(false);
+            p.m_Forma.localScale = Vector3.zero;
+            p.m_Paso = Paso.Flotando;
+            if (p.m_Anillo) Destroy(p.m_Anillo.gameObject);
+            return p;
+        }
+
+        bool LejosDelJefe(Boocatcher arma)
+        {
+            if (m_Jefe == null || m_Jefe.Real == null) return true;
+            Vector3 b = arma.PosicionBoquilla;
+            return Vector3.Angle(transform.position - b, m_Jefe.Real.transform.position - b) > k_AnguloLejosJefe;
         }
 
         void Construir(bool corazon)
@@ -92,7 +178,7 @@ namespace PickABoo.Captura
             m_Estela.time = 0.35f;
             m_Estela.minVertexDistance = 0.02f;
             m_Estela.widthCurve = AnimationCurve.Linear(0f, 0.09f, 1f, 0f);
-            m_Estela.sharedMaterial = IndicadoresFantasma.MaterialBrillo != null ? IndicadoresFantasma.MaterialBrillo : Material();
+            m_Estela.sharedMaterial = IndicadoresFantasma.MaterialBrilloNeutro != null ? IndicadoresFantasma.MaterialBrilloNeutro : Material();
             m_Estela.startColor = new Color(m_Color.r, m_Color.g, m_Color.b, 0.8f);
             m_Estela.endColor = new Color(m_Color.r, m_Color.g, m_Color.b, 0f);
             m_Estela.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -214,7 +300,7 @@ namespace PickABoo.Captura
                     // si a quien lo carga lo enganchas o desaparece, se deshace
                     if (m_OrigenF == null || m_OrigenF.EstadoActual != FantasmaCapturable.Estado.Libre || m_OrigenF.Oculto)
                     {
-                        PeleaBooboo.Humo(transform.position, 0.3f);
+                        PeleaBooboo.Humo(transform.position, 0.3f, ColorHumo);
                         Destroy(gameObject);
                         return;
                     }
@@ -240,8 +326,8 @@ namespace PickABoo.Captura
                     if (!m_Pitido && k > 0.8f) { m_Pitido = true; if (voz) voz.Pitido(m_DurCarga * 0.2f); }
                     PintarAnillo(k, cam);
                     PintarCorazoncitos(k, cam);
-                    // ya se puede aspirar mientras carga
-                    if (arma != null && arma.EnCono(transform.position, 0.12f))
+                    // ya se puede aspirar mientras carga (salvo los de Boozy: hay que interceptarlos en el aire)
+                    if (!soloEnVuelo && arma != null && arma.EnCono(transform.position, 0.12f))
                     {
                         m_OrigenF.CargandoAtaque = 0f;
                         if (m_Anillo) m_Anillo.positionCount = 0;
@@ -268,8 +354,45 @@ namespace PickABoo.Captura
 
                 case Paso.Vuelo:
                 {
+                    if (m_Curva)
+                    {
+                        // curva de Bézier: se abre hacia un lado y entra hacia tu cabeza desde el costado
+                        float s = m_T / m_DurCurva;
+                        Vector3 cabeza = cam.position + Vector3.down * 0.05f;
+                        if (s < 1f)
+                        {
+                            Vector3 p2 = cabeza + m_Lado * 1.2f;
+                            float u = 1f - s;
+                            Vector3 nueva = u * u * u * m_P0 + 3f * u * u * s * m_P1 + 3f * u * s * s * p2 + s * s * s * cabeza;
+                            m_Dir = (nueva - transform.position).normalized;
+                            transform.position = nueva;
+                        }
+                        else transform.position += m_Dir * 2.5f * dt;   // pasó de largo
+                        m_Forma.localScale = Vector3.one * Random.Range(0.85f, 1.2f);
+                        // solo se aspira lejos del jefe: hay que girarse hacia la bola
+                        if (arma != null && arma.EnCono(transform.position, 0.14f) && LejosDelJefe(arma))
+                        {
+                            m_Paso = Paso.Absorbido;
+                            m_T = 0f;
+                            break;
+                        }
+                        if (Vector3.Distance(transform.position, cam.position) < k_RadioGolpe)
+                        {
+                            if (m_Jefe != null) m_Jefe.TeHanDado(m_Color);
+                            Destroy(gameObject);
+                            return;
+                        }
+                        if (s >= 1.35f)
+                        {
+                            PeleaBooboo.Humo(transform.position, 0.25f, ColorHumo);
+                            if (m_Jefe != null) m_Jefe.AtaqueFallado();
+                            Destroy(gameObject);
+                            return;
+                        }
+                        break;
+                    }
                     transform.position += m_Dir * m_Velocidad * dt;
-                    m_Forma.localScale = Vector3.one * (1f + 0.1f * Mathf.Sin(m_T * 25f));
+                    m_Forma.localScale = Vector3.one * (1f + 0.1f * Mathf.Sin(m_T * 25f)) * (m_Corazon ? 1f : Random.Range(0.8f, 1.2f));
                     // aspirado con el Boocatcher
                     if (arma != null && arma.EnCono(transform.position, 0.12f))
                     {
@@ -287,9 +410,26 @@ namespace PickABoo.Captura
                     // pasó de largo o choca con algo
                     if (m_T > k_Vida || (Vector3.Distance(transform.position, cam.position) > 0.6f && Physics.CheckSphere(transform.position, 0.04f, ~0, QueryTriggerInteraction.Ignore)))
                     {
-                        PeleaBooboo.Humo(transform.position, 0.25f);
+                        PeleaBooboo.Humo(transform.position, 0.25f, ColorHumo);
                         Destroy(gameObject);
                     }
+                    break;
+                }
+
+                case Paso.Flotando:
+                {
+                    // flota subiendo y bajando, chisporroteando; se apaga al final
+                    float aparece = Mathf.Min(1f, m_T / 0.25f);
+                    float apaga = Mathf.Clamp01((m_Vida - m_T) / 0.6f);
+                    transform.position += Vector3.up * Mathf.Sin(m_T * 3f) * 0.08f * dt;
+                    m_Forma.localScale = Vector3.one * 0.75f * aparece * apaga * Random.Range(0.8f, 1.2f);
+                    if (arma != null && arma.EnCono(transform.position, 0.15f))
+                    {
+                        m_Paso = Paso.Absorbido;
+                        m_T = 0f;
+                        break;
+                    }
+                    if (m_T >= m_Vida) Destroy(gameObject);
                     break;
                 }
 

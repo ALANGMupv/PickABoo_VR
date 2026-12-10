@@ -95,6 +95,12 @@ namespace PickABoo.Captura
         public float CargandoAtaque { get; set; }
         /// <summary>Aturdido por el jefe (estrellas): se queda quieto.</summary>
         public bool Aturdido { get; set; }
+        /// <summary>
+        /// Tope de daño (0-1): la resistencia no baja de aquí. Lo pone un jefe para que cada fase haya que jugarla
+        /// (al llegar al tope, el jefe cambia de fase). 0 = sin tope.
+        /// </summary>
+        public float SueloResistencia { get; set; }
+        float TopeFase => Mathf.Min(Resistencia01, SueloResistencia);
         /// <summary>En pelea de jefe usa los límites de toda la sala (puede ponerse a tu lado o detrás).</summary>
         public bool UsarLimitesJefe { get; set; }
         /// <summary>Zona amplia para las peleas de jefe (la pone la escena; null = la normal).</summary>
@@ -182,10 +188,11 @@ namespace PickABoo.Captura
         static readonly Color k_GlowEnojo = new Color(2f, 0.45f, 0.2f);    // berrinche
         static readonly Color k_GlowBlanco = new Color(1.3f, 1.4f, 1.5f);   // reposo, agotado y al tragárselo
         // glow "blanco" de este fantasma: si está pintado (Booboo rosa), un tono clarito de su color
-        Color GlowBase => perfil != null && perfil.fuerzaColor > 0f
-            ? new Color(1.7f, 0.85f, 1.35f)   // rosa brillante (TODO: derivarlo del color si se pintan más fantasmas)
+        Color GlowBase => perfil != null && perfil.colorGlow.a > 0f
+            ? new Color(perfil.colorGlow.r, perfil.colorGlow.g, perfil.colorGlow.b)
             : k_GlowBlanco;
-        float GlowReposo => glowReposo * (perfil != null && perfil.fuerzaColor > 0f ? 1.6f : 1f);
+        // los jefes pintados llevan la capa de glow más visible (es lo que los hace llamativos)
+        float GlowReposo => glowReposo * (perfil != null && perfil.colorGlow.a > 0f ? 1.6f : 1f);
 
         void OnEnable() => Activos.Add(this);
         void OnDisable() => Activos.Remove(this);
@@ -311,6 +318,8 @@ namespace PickABoo.Captura
                                         perfil.altura * 0.075f, EsCopia ? PeleaBooboo.ColorFlorFalsa : PeleaBooboo.ColorFlorReal, !EsCopia);
                 if (!EsCopia && !GetComponent<PeleaBooboo>()) gameObject.AddComponent<PeleaBooboo>();
             }
+            if (perfil != null && perfil.truco == TrucoJefe.Zigzag && !EsCopia && !GetComponent<PeleaBoozy>())
+                gameObject.AddComponent<PeleaBoozy>();
             // la cara antes que la animación: necesita el modelo a su tamaño (el pop de aparición empieza en 0)
             m_Gestos = GetComponent<GestosFantasma>();
             if (!m_Gestos) m_Gestos = gameObject.AddComponent<GestosFantasma>();
@@ -384,7 +393,7 @@ namespace PickABoo.Captura
                 m_SinSuccion = 0f;
                 m_SinAtacar = 0f;
                 float mult = Enojado ? 0f : Tirando ? 0.25f : Mareado ? 2f : 1f;
-                float suelo = Mathf.Min(Resistencia01, k_SueloPasivo);
+                float suelo = Mathf.Max(Mathf.Min(Resistencia01, k_SueloPasivo), TopeFase);
                 Resistencia01 = Mathf.Max(suelo, Resistencia01 - s * mult * dt / Mathf.Max(0.1f, perfil.resistencia));
                 // castigo del berrinche: recupera vida mientras te jala
                 if (Enojado) Resistencia01 = Mathf.Min(1f, Resistencia01 + 2f * perfil.recuperacionPorSegundo * dt);
@@ -703,7 +712,7 @@ namespace PickABoo.Captura
         /// <summary>Daño directo (le devolviste un ataque). No baja de un poco para que el final sea el remate.</summary>
         public void Danar(float cantidad)
         {
-            Resistencia01 = Mathf.Max(0.02f, Resistencia01 - cantidad);
+            Resistencia01 = Mathf.Max(Mathf.Max(0.02f, TopeFase), Resistencia01 - cantidad);
             Destello(k_GlowBien, 1f, 0.4f);
             if (m_Anim) m_Anim.Golpe(-0.4f);
             if (m_Gestos) m_Gestos.Dolor(true);
@@ -818,7 +827,7 @@ namespace PickABoo.Captura
 
             float dano = perfil.danoAlGanar * (TironEpico ? 2f : 1f) * (perfecto ? 1.5f : 1f) * (1f + 0.15f * Mathf.Max(0, Combo - 1));
             // un tirón normal nunca lo captura: como mucho lo deja agotado para el remate
-            Resistencia01 = Mathf.Max(Mathf.Min(perfil.umbralRemate * 0.8f, Resistencia01), Resistencia01 - dano);
+            Resistencia01 = Mathf.Max(Mathf.Max(Mathf.Min(perfil.umbralRemate * 0.8f, Resistencia01), TopeFase), Resistencia01 - dano);
             Recoger(0.35f * Vector3.Distance(m_Ancla, m_Boquilla.position));   // sale despedido hacia la boquilla
             m_Arrastre = Mathf.Min(perfil.arrastreMaximo, m_Arrastre + 0.2f);
             m_Hinchar = -0.35f;                                                 // aplastado del golpe
@@ -940,7 +949,7 @@ namespace PickABoo.Captura
             float t = Time.time + m_FaseFlotar;
             Vector3 reposo = m_Ancla + new Vector3(Mathf.Sin(t * 0.7f) * 0.04f, Mathf.Sin(t * 1.6f) * 0.05f, Mathf.Cos(t * 0.9f) * 0.03f);
             // Boozy: zigzag de lado a lado (en diagonal, con quiebros secos) cuando no está tirando
-            bool zigzag = perfil.truco == TrucoJefe.Zigzag && (EstadoActual == Estado.Libre || m_Fase == FaseTiron.Calma);
+            bool zigzag = perfil.truco == TrucoJefe.Zigzag && !UsarLimitesJefe && (EstadoActual == Estado.Libre || m_Fase == FaseTiron.Calma);
             m_Zigzag = Mathf.MoveTowards(m_Zigzag, zigzag ? 1f : 0f, dt * 2.5f);
             if (m_Zigzag > 0f && m_Camara != null)
             {

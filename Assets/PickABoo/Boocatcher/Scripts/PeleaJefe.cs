@@ -45,9 +45,13 @@ namespace PickABoo.Captura
         /// <summary>Música y golpes de sonido de la pelea (se crea al empezar).</summary>
         protected SonidoJefe Musica { get; private set; }
 
+        /// <summary>Estilo de su música.</summary>
+        protected virtual SonidoJefe.Estilo EstiloMusica => SonidoJefe.Estilo.Feria;
+
         protected virtual void Start()
         {
             Musica = SonidoJefe.Crear("MusicaJefe_" + name);
+            Musica.estilo = EstiloMusica;
             StartCoroutine(Entrada());
         }
 
@@ -60,7 +64,7 @@ namespace PickABoo.Captura
 
         // ---------------------------------------------------------------- entrada
 
-        IEnumerator Entrada()
+        protected virtual IEnumerator Entrada()
         {
             yield return null;   // que el fantasma termine de montarse
             AmbienteJefe.Guardar();
@@ -101,13 +105,27 @@ namespace PickABoo.Captura
             {
                 float k = Mathf.SmoothStep(0f, 1f, t / vuelta);
                 m_Real.MoverA(PosAlrededor(Mathf.Lerp(desde, 0f, k), Perfil.radioPelea, 0.1f * Mathf.Sin(k * Mathf.PI), frente), false);
-                if (!atacado && k > 0.55f) atacado = Atacar(m_Real.transform, true);
+                if (!atacado && k > 0.55f) atacado = AtaqueEntrada();
                 yield return null;
             }
             m_Real.Intocable = false;
             m_EntradaHecha = true;
             EntradaTerminada();
         }
+
+        /// <summary>Ataque a mitad de la vuelta de entrada (devuelve si ya está hecho).</summary>
+        protected virtual bool AtaqueEntrada() => Atacar(m_Real.transform, true);
+
+        /// <summary>Resistencia a la que termina la fase 'fase' (0 en la última).</summary>
+        protected float UmbralFase(int fase)
+        {
+            var u = Perfil != null ? Perfil.umbralesFase : null;
+            return u != null && fase >= 1 && fase <= u.Length ? u[fase - 1] : 0f;
+        }
+
+        /// <summary>Valor de una lista por fase (el último si se pasa; el por defecto si está vacía).</summary>
+        protected static T Valor<T>(T[] lista, int i, T porDefecto)
+            => lista != null && lista.Length > 0 ? lista[Mathf.Clamp(i, 0, lista.Length - 1)] : porDefecto;
 
         /// <summary>Lo que hace al acabar la entrada.</summary>
         protected virtual void EntradaTerminada() { }
@@ -195,6 +213,9 @@ namespace PickABoo.Captura
         }
 
         /// <summary>Aspiraste uno de sus ataques (enCarga = antes de que lo escupiera): le duele.</summary>
+        /// <summary>Un ataque pasó de largo sin darte ni ser aspirado.</summary>
+        public virtual void AtaqueFallado() { }
+
         public virtual void AtaqueAbsorbido(FantasmaCapturable origen, bool enCarga)
         {
             if (m_Real != null) m_Real.Danar(Perfil.danoAtaqueAbsorbido);

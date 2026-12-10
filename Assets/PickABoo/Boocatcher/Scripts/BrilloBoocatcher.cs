@@ -89,6 +89,47 @@ namespace PickABoo.Captura
             if (anillo) { m_TAnillo = 0f; m_AnilloGrande = fuerza; }
         }
 
+        // cargas de rayo (Boozy): bolitas que orbitan la boquilla chisporroteando
+        readonly List<Transform> m_Cargas = new List<Transform>();
+        Color m_ColorCargas = Color.yellow;
+
+        /// <summary>Muestra 'n' cargas de rayo alrededor de la boquilla (0 = ninguna).</summary>
+        public void FijarCargas(int n, Color color)
+        {
+            m_ColorCargas = color;
+            while (m_Cargas.Count > n) { var t = m_Cargas[m_Cargas.Count - 1]; m_Cargas.RemoveAt(m_Cargas.Count - 1); if (t) Destroy(t.gameObject); }
+            while (m_Cargas.Count < n && boquilla != null && m_MatBolita != null)
+            {
+                var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                go.name = "CargaRayo";
+                Destroy(go.GetComponent<Collider>());
+                go.transform.SetParent(boquilla, false);
+                var r = go.GetComponent<Renderer>();
+                r.sharedMaterial = m_MatBolita;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                m_Cargas.Add(go.transform);
+            }
+        }
+
+        void ActualizarCargas(float t)
+        {
+            if (m_Cargas.Count == 0) return;
+            float lleno = m_Cargas.Count >= 3 ? 1f : 0f;
+            for (int i = 0; i < m_Cargas.Count; i++)
+            {
+                var c = m_Cargas[i];
+                if (c == null) continue;
+                float a = t * (4f + 3f * lleno) + i * Mathf.PI * 2f / 3f;
+                c.localPosition = new Vector3(Mathf.Cos(a) * 0.06f, Mathf.Sin(a) * 0.06f, 0.02f + 0.01f * Mathf.Sin(t * 9f + i));
+                float chisporrotea = Random.value < 0.15f ? 1.5f : 1f;
+                c.localScale = Vector3.one * 0.028f * chisporrotea * (1f + 0.3f * lleno * Mathf.Sin(t * 20f));
+                var r = c.GetComponent<Renderer>();
+                m_Mpb.Clear();
+                m_Mpb.SetColor("_BaseColor", m_ColorCargas * (1.4f + lleno));
+                r.SetPropertyBlock(m_Mpb);
+            }
+        }
+
         /// <summary>Añade una bolita del color del fantasma al depósito.</summary>
         public void AgregarBolita(Color color)
         {
@@ -121,6 +162,7 @@ namespace PickABoo.Captura
         {
             float dt = Time.unscaledDeltaTime;
             float t = Time.time;
+            ActualizarCargas(Time.unscaledTime);
             m_Destello = Mathf.MoveTowards(m_Destello, 0f, dt * 3f);
 
             // brillo y luz de la boquilla

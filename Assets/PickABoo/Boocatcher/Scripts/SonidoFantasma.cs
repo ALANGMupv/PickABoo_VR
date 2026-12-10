@@ -45,6 +45,14 @@ namespace PickABoo.Captura
         public void Escupir() { m_TipoRuidoPedido = 2; m_Ruidos++; }
         /// <summary>Pitido que sube durante 'segundos': el ataque está a punto de salir.</summary>
         public void Pitido(float segundos) { m_DurPitidoPedida = segundos; m_Pitidos++; }
+        /// <summary>Zumbido eléctrico que sube durante 'segundos' (carga de la embestida de Boozy).</summary>
+        public void Zumbido(float segundos) { m_DurZumbidoPedida = segundos; m_Zumbidos++; }
+        /// <summary>Corta el zumbido (le has interrumpido).</summary>
+        public void CortarZumbido() => m_CortesZumbido++;
+        volatile int m_Zumbidos, m_CortesZumbido;
+        volatile float m_DurZumbidoPedida;
+        int m_ZumbidosVistos, m_CortesVistos, m_ZuN = -1, m_ZuLargo;
+        float m_ZuFase, m_ZuFaseMod;
         volatile int m_Ruidos, m_TipoRuidoPedido, m_Pitidos;
         volatile float m_DurPitidoPedida;
         int m_RuidosVistos, m_PitidosVistos;
@@ -126,7 +134,15 @@ namespace PickABoo.Captura
                 m_PiLargo = Mathf.Max(1, (int)(Mathf.Max(0.1f, m_DurPitidoPedida) * m_Fs));
                 m_PiN = 0;
             }
-            if (m_N < 0 && m_JesPendientes <= 0 && m_RuN < 0 && m_PiN < 0) { for (int i = 0; i < data.Length; i++) data[i] = 0f; return; }
+            int zu = m_Zumbidos, cz = m_CortesZumbido;
+            if (zu != m_ZumbidosVistos)
+            {
+                m_ZumbidosVistos = zu;
+                m_ZuLargo = Mathf.Max(1, (int)(Mathf.Max(0.2f, m_DurZumbidoPedida) * m_Fs));
+                m_ZuN = 0;
+            }
+            if (cz != m_CortesVistos) { m_CortesVistos = cz; m_ZuN = -1; }
+            if (m_N < 0 && m_JesPendientes <= 0 && m_RuN < 0 && m_PiN < 0 && m_ZuN < 0) { for (int i = 0; i < data.Length; i++) data[i] = 0f; return; }
 
             const float dosPi = Mathf.PI * 2f;
             for (int i = 0; i < data.Length; i += canales)
@@ -190,6 +206,19 @@ namespace PickABoo.Captura
                     float trino = 0.6f + 0.4f * Mathf.Sin(dosPi * 18f * m_PiN / m_Fs);
                     extra += Mathf.Sin(dosPi * m_PiFase) * 0.35f * trino * Mathf.Min(1f, k / 0.05f);
                     if (++m_PiN >= m_PiLargo) m_PiN = -1;
+                }
+                if (m_ZuN >= 0)
+                {
+                    // diente de sierra que sube de 70 a 240 Hz con un chisporroteo que se acelera
+                    float k = m_ZuN / (float)m_ZuLargo;
+                    float f = Mathf.Lerp(70f, 240f, k * k);
+                    m_ZuFase += f / m_Fs; if (m_ZuFase > 1f) m_ZuFase -= 1f;
+                    m_ZuFaseMod += Mathf.Lerp(8f, 40f, k) / m_Fs; if (m_ZuFaseMod > 1f) m_ZuFaseMod -= 1f;
+                    float sierra = m_ZuFase * 2f - 1f;
+                    float crepita = (float)m_Rnd.NextDouble() < 0.002f + 0.02f * k ? ((float)m_Rnd.NextDouble() * 2f - 1f) * 1.5f : 0f;
+                    float mod = 0.55f + 0.45f * Mathf.Sin(dosPi * m_ZuFaseMod);
+                    extra += (sierra * 0.35f * mod + crepita) * Mathf.Lerp(0.25f, 0.8f, k) * Mathf.Min(1f, k / 0.05f);
+                    if (++m_ZuN >= m_ZuLargo) m_ZuN = -1;
                 }
                 float o = (m_Lp + extra) * volumen;
                 o = o / (1f + Mathf.Abs(o));

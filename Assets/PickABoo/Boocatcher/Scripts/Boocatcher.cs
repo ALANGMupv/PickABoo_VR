@@ -105,6 +105,10 @@ namespace PickABoo.Captura
         public float alcanceMinimo = 0.3f;
         float m_TVibrarEstira, m_TTiroAntes = -10f;
         float m_Fuerza = 1f;   // baja en el berrinche: el arma pierde fuerza
+        float m_TCalambre, m_TemblorExtra;
+        static readonly Color k_AmarilloRayo = new Color(1f, 0.9f, 0.25f);
+        /// <summary>Cargas de rayo robadas a Boozy (aspirando sus bolas eléctricas).</summary>
+        public int CargaRayo { get; private set; }
         float m_BloqueoBusqueda;   // tras dividirse Booboo, un momento sin enganchar nada
         GuiaTiron m_Guia;
         /// <summary>Potencia real del motor (0-1).</summary>
@@ -249,6 +253,7 @@ namespace PickABoo.Captura
 
             float gatillo = m_Gatillo != null ? m_Gatillo.ReadValue<float>() : 0f;
             float pedido = gatillo < zonaMuerta ? 0f : Mathf.InverseLerp(zonaMuerta, 1f, gatillo);
+            if (m_TCalambre > 0f) { m_TCalambre -= Time.unscaledDeltaTime; pedido = 0f; }   // calambre: el arma se apaga
             // el motor tarda en coger fuerza y se para antes
             m_Motor = Mathf.MoveTowards(m_Motor, pedido, dt / Mathf.Max(0.01f, pedido > m_Motor ? arranqueMotor : paradaMotor));
             if (!m_MotorEncendido && m_Motor > 0.05f) { m_MotorEncendido = true; m_Retroceso = 1f; VibracionMando.Pulso(m_Mano, 0.4f, 0.07f); }
@@ -293,6 +298,11 @@ namespace PickABoo.Captura
                 VibracionMando.Continuo(m_Mano, amp);
             }
             else if (m_Motor > 0.02f) VibracionMando.Continuo(m_Mano, m_Motor * vibracionMotor);
+            if (m_TemblorExtra > 0f)
+            {
+                VibracionMando.Continuo(m_Mano, Mathf.Max(m_TemblorExtra, m_Motor * vibracionMotor));
+                m_TemblorExtra = 0f;
+            }
             // berrinche: el fantasma te jala a tirones y el arma pierde fuerza
             bool enojado = m_Enganchado != null && m_Enganchado.Enojado;
             float fuerzaObjetivo = enojado ? 0.4f + 0.25f * Mathf.PerlinNoise(Time.unscaledTime * 9f, 0.7f) : 1f;
@@ -414,14 +424,79 @@ namespace PickABoo.Captura
         }
 
         /// <summary>El punto está dentro del cono de succión con el motor encendido (para aspirar ataques).</summary>
-        public bool EnCono(Vector3 punto, float radio = 0.1f)
+        public bool EnCono(Vector3 punto, float radio = 0.1f, float gradosExtra = 0f)
         {
             if (m_Motor < 0.05f || boquilla == null) return false;
             Vector3 d = punto - boquilla.position;
             float dist = d.magnitude;
             if (dist > alcance || dist < 0.01f) return false;
             float margen = Mathf.Rad2Deg * Mathf.Atan2(radio, dist);
-            return Vector3.Angle(boquilla.forward, d) <= anguloCono + margen;
+            return Vector3.Angle(boquilla.forward, d) <= anguloCono + margen + gradosExtra;
+        }
+
+        /// <summary>Calambre del escudo eléctrico: sacudida, chispas y el arma se apaga un momento.</summary>
+        public void Calambre()
+        {
+            if (m_TCalambre > 0f) return;
+            m_TCalambre = 0.7f;
+            m_Motor = 0f;
+            m_Retroceso = 1f;
+            VibracionMando.Pulso(m_Mano, 1f, 0.25f);
+            if (m_Sonido) m_Sonido.Clac();
+            if (m_Brillo) m_Brillo.Destello(k_AmarilloRayo, 1.3f, false);
+            if (m_Particulas && boquilla) for (int i = 0; i < 18; i++) EmitirEn(boquilla.position, 0.04f, 2.5f);
+        }
+
+        /// <summary>Vibración extra este frame (ej. Boozy cargando una embestida).</summary>
+        public void Temblor(float amp) => m_TemblorExtra = Mathf.Max(m_TemblorExtra, amp);
+
+        /// <summary>¡Atrapado al vuelo!: congelado, cámara lenta, golpe fuerte y campana.</summary>
+        public void AlVuelo()
+        {
+            VibracionMando.Pulso(m_Mano, 1f, 0.35f);
+            m_DestelloCuerda = 1f;
+            m_Retroceso = 1f;
+            if (m_Sonido) { m_Sonido.Pop(true); m_Sonido.Recompensa(4, 3); }
+            if (m_Brillo) m_Brillo.Destello(k_AmarilloRayo, 1.6f, true);
+            StartCoroutine(CongelarYLenta());
+        }
+
+        IEnumerator CongelarYLenta()
+        {
+            CambiarTiempo(0.02f, 0.09f);
+            yield return new WaitForSecondsRealtime(0.1f);
+            CambiarTiempo(0.35f, 0.6f);
+        }
+
+        /// <summary>Suma una carga de rayo (máx 'max'). Devuelve si ha cabido.</summary>
+        public bool CargarRayo(int max)
+        {
+            if (CargaRayo >= max) return false;
+            CargaRayo++;
+            if (m_Brillo) { m_Brillo.FijarCargas(CargaRayo, k_AmarilloRayo); m_Brillo.Destello(k_AmarilloRayo, 0.8f + 0.3f * CargaRayo, CargaRayo >= max); }
+            if (m_Sonido) m_Sonido.Recompensa(Mathf.Clamp(CargaRayo + 1, 2, 4), CargaRayo);
+            VibracionMando.Pulso(m_Mano, 0.4f + 0.2f * CargaRayo, 0.08f);
+            return true;
+        }
+
+        public bool RayoLleno(int max) => CargaRayo >= max;
+
+        /// <summary>Quita las cargas sin efectos (se acabó la pelea).</summary>
+        public void GastarRayoSinEfecto()
+        {
+            CargaRayo = 0;
+            if (m_Brillo) m_Brillo.FijarCargas(0, k_AmarilloRayo);
+        }
+
+        /// <summary>Suelta toda la carga por la cuerda (descarga sobre Boozy).</summary>
+        public void GastarRayo()
+        {
+            CargaRayo = 0;
+            if (m_Brillo) { m_Brillo.FijarCargas(0, k_AmarilloRayo); m_Brillo.Destello(k_AmarilloRayo, 1.8f, true); }
+            m_DestelloCuerda = 1f;
+            m_Retroceso = 1f;
+            VibracionMando.Pulso(m_Mano, 1f, 0.4f);
+            if (m_Sonido) m_Sonido.Pop(true);
         }
 
         public Vector3 PosicionBoquilla => boquilla != null ? boquilla.position : transform.position;

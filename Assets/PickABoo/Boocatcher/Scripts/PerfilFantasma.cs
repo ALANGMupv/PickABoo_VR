@@ -18,6 +18,8 @@ namespace PickABoo.Captura
         [Range(0, 1)] public float fuerzaColor = 0f;
         [Tooltip("Brillo propio del color (que se vea rosa aunque la sala esté oscura)")]
         [Range(0, 1)] public float brilloColor = 0f;
+        [Tooltip("Color de la capa de glow (HDR). Alfa 0 = el blanco de siempre")]
+        [ColorUsage(true, true)] public Color colorGlow = new Color(0f, 0f, 0f, 0f);
         [Tooltip("Altura del fantasma en metros")]
         public float altura = 0.7f;
 
@@ -113,6 +115,26 @@ namespace PickABoo.Captura
         public float cargaAtaque = 3.5f;
         [Tooltip("Solo ataca si está dentro de este ángulo de hacia donde miras (nada por la espalda)")]
         public float anguloVisionAtaque = 55f;
+
+        [Header("Embestida (Boozy)")]
+        [Tooltip("Segundos que carga la embestida (vibra, chispas y el rayo marca por dónde va a pasar)")]
+        public float cargaEmbestida = 2.5f;
+        [Tooltip("Velocidad de la embestida en cada fase (m/s)")]
+        public float[] velocidadEmbestida = { 5f, 6f, 7f };
+        [Tooltip("Embestidas seguidas en cada fase (la última fase hace pinball y luego una)")]
+        public int[] embestidasPorFase = { 1, 2, 1 };
+        [Tooltip("Segundos mareado tras estamparse (tu momento)")]
+        public float aturdidoTrasChoque = 6f;
+        [Tooltip("Segundos sin anillos (vulnerable) antes de que se le regeneren si no lo enganchas")]
+        public float ventanaDebil = 4.5f;
+        [Tooltip("Segundos de carga de la embestida en la fase 3 (más rápida)")]
+        public float cargaEmbestidaFase3 = 2f;
+        [Tooltip("Bolas eléctricas que hay que aspirar para cargar el Boocatcher")]
+        public int cargasParaDescarga = 3;
+        [Tooltip("Resistencia (0-1) que pierde con la descarga (lo enganchas con el arma cargada)")]
+        public float danoDescarga = 0.22f;
+        [Tooltip("Resistencia (0-1) que pierde si lo atrapas en pleno vuelo")]
+        public float danoAlVuelo = 0.1f;
         [Tooltip("Resistencia (0-1) que pierde si aspiras uno de sus ataques")]
         [Range(0, 1)] public float danoAtaqueAbsorbido = 0.05f;
         [Tooltip("Resistencia (0-1) que recupera si su ataque te da")]

@@ -15,8 +15,11 @@ namespace PickABoo.Captura
     public class SonidoJefe : MonoBehaviour
     {
         public enum Modo { Silencio, Vals, Suspense }
+        /// <summary>Feria = vals de caja de música (Booboo). Electro = 4/4 rápido con bombo y arpegio (Boozy).</summary>
+        public enum Estilo { Feria, Electro }
 
         [Range(0, 1)] public float volumen = 0.22f;
+        public Estilo estilo = Estilo.Feria;
         public Modo modo = Modo.Silencio;
         [Range(0, 1)] public float intensidad = 0.35f;
         [Range(0.5f, 2f)] public float tempo = 1f;
@@ -33,7 +36,16 @@ namespace PickABoo.Captura
         static readonly int[] k_PaPa1 = { 60, 60, 59, 59, 62, 60, 59, 60 };
         static readonly int[] k_PaPa2 = { 64, 64, 64, 64, 65, 64, 62, 64 };
 
-        enum Tipo { Campana, Bajo, Clic, Barrido, Puf, Metal, Trombon }
+        const float k_BpmElectro = 150f;
+        // electro en Mi menor: un acorde por compás (Em, Em, C, D), arpegio en semicorcheas
+        static readonly int[] k_RaizElectro = { 40, 40, 36, 38 };
+        static readonly int[][] k_AcordeElectro =
+        {
+            new[] { 64, 67, 71, 76 }, new[] { 64, 67, 71, 79 }, new[] { 60, 64, 67, 72 }, new[] { 62, 66, 69, 74 },
+        };
+        static readonly int[] k_Arpegio = { 0, 1, 2, 3, 2, 1, 2, 3, 0, 1, 2, 3, 3, 2, 1, 0 };
+
+        enum Tipo { Campana, Bajo, Clic, Barrido, Puf, Metal, Trombon, Bombo, Charles, Caja, Cuadrada, Sierra }
 
         struct Voz
         {
@@ -43,15 +55,17 @@ namespace PickABoo.Captura
             public float f0, f1, amp, decay, fase, lp, vibrato;
         }
 
-        readonly Voz[] m_Voces = new Voz[20];
+        readonly Voz[] m_Voces = new Voz[28];
         float m_Fs = 48000f;
         System.Random m_Rnd;
 
         // del hilo principal al de audio
         volatile int m_Modo;
         volatile float m_Intensidad, m_Tempo = 1f;
-        volatile int m_Div, m_Rev, m_Aci, m_Fal;
-        int m_DivV, m_RevV, m_AciV, m_FalV;
+        volatile int m_Div, m_Rev, m_Aci, m_Fal, m_Cho, m_Reb, m_Chi, m_Tru;
+        int m_TruV;
+        volatile int m_Estilo;
+        int m_DivV, m_RevV, m_AciV, m_FalV, m_ChoV, m_RebV, m_ChiV;
 
         // secuenciador
         double m_Beat;
@@ -62,6 +76,14 @@ namespace PickABoo.Captura
         public void Revelar() => m_Rev++;
         public void Acierto() => m_Aci++;
         public void Fallo() => m_Fal++;
+        /// <summary>Se estampa: ¡crash! grave y un "boing" que baja.</summary>
+        public void Choque() => m_Cho++;
+        /// <summary>Rebote del pinball: zap corto.</summary>
+        public void Rebote() => m_Reb++;
+        /// <summary>Te ha dado una descarga.</summary>
+        public void Chispazo() => m_Chi++;
+        /// <summary>Trueno lejano que retumba.</summary>
+        public void Trueno() => m_Tru++;
 
         public static SonidoJefe Crear(string nombre)
         {
@@ -87,6 +109,7 @@ namespace PickABoo.Captura
         void Update()
         {
             m_Modo = (int)modo;
+            m_Estilo = (int)estilo;
             m_Intensidad = intensidad;
             m_Tempo = tempo;
         }
@@ -150,6 +173,70 @@ namespace PickABoo.Captura
 
         static float Hz(float midi) => 440f * Mathf.Pow(2f, (midi - 69f) / 12f);
 
+        void GolpeChoque()
+        {
+            Tocar(Tipo.Puf, 0f, 0f, 0.8f, 1.3f, 4.5f);
+            Tocar(Tipo.Bombo, 140f, 32f, 0.6f, 1f, 5f);
+            Tocar(Tipo.Charles, 0f, 0f, 0.35f, 0.7f, 10f);
+            Tocar(Tipo.Barrido, 720f, 160f, 0.7f, 0.3f, 0f, 0.12f, false, 0.08f);   // boiiing
+        }
+
+        void GolpeTrueno()
+        {
+            Tocar(Tipo.Puf, 0f, 0f, 2.6f, 1.6f, 1.4f);
+            Tocar(Tipo.Bombo, 70f, 28f, 1.6f, 0.9f, 2f, 0.05f);
+            Tocar(Tipo.Charles, 0f, 0f, 0.3f, 0.6f, 12f);
+            Tocar(Tipo.Charles, 0f, 0f, 0.3f, 0.45f, 14f, 0.09f);
+            Tocar(Tipo.Charles, 0f, 0f, 0.4f, 0.35f, 10f, 0.25f);
+            Tocar(Tipo.Puf, 0f, 0f, 1.8f, 0.9f, 2f, 0.6f);
+        }
+
+        void GolpeRebote()
+        {
+            Tocar(Tipo.Barrido, 380f, 1900f, 0.13f, 0.3f, 0f);
+            Tocar(Tipo.Charles, 0f, 0f, 0.1f, 0.5f, 35f);
+            Tocar(Tipo.Bombo, 110f, 45f, 0.2f, 0.6f, 14f);
+        }
+
+        void GolpeChispazo()
+        {
+            Tocar(Tipo.Charles, 0f, 0f, 0.45f, 1f, 7f);
+            Tocar(Tipo.Sierra, 1500f, 160f, 0.35f, 0.3f, 6f);
+            Tocar(Tipo.Sierra, 1580f, 170f, 0.35f, 0.25f, 6f);
+        }
+
+        /// <summary>Un paso de semicorchea del electro (16 por compás, 4 compases).</summary>
+        void PasoElectro(int paso, int modo)
+        {
+            int i = paso % 64;
+            int compas = i / 16, s = i % 16;
+            float raiz = Hz(k_RaizElectro[compas]);
+            var acorde = k_AcordeElectro[compas];
+            float fuerte = m_Intensidad;
+            if (modo == (int)Modo.Vals)
+            {
+                if (s % 4 == 0) Tocar(Tipo.Bombo, 150f, 45f, 0.35f, 0.95f, 9f, 0f, true);
+                if (s == 4 || s == 12) Tocar(Tipo.Caja, 190f, 190f, 0.2f, 0.5f, 18f, 0f, true);
+                if (s % 4 == 2) Tocar(Tipo.Charles, 0f, 0f, 0.09f, 0.45f, 40f, 0f, true);
+                else if (fuerte > 0.7f && s % 2 == 1) Tocar(Tipo.Charles, 0f, 0f, 0.05f, 0.22f, 60f, 0f, true);
+                if (s % 4 == 2 || s % 4 == 3) Tocar(Tipo.Cuadrada, raiz, raiz, 0.16f, 0.4f, 10f, 0f, true);
+                if (fuerte > 0.5f || s % 2 == 0)
+                {
+                    int nota = acorde[k_Arpegio[s]];
+                    Tocar(Tipo.Sierra, Hz(nota), Hz(nota), 0.22f, 0.16f, 12f, 0f, true);
+                }
+            }
+            else if (modo == (int)Modo.Suspense)
+            {
+                // tensión: bajo pulsando en cada semicorchea, charles y bombo a medio tiempo, sin melodía
+                if (s % 8 == 0) Tocar(Tipo.Bombo, 150f, 45f, 0.35f, 0.9f, 9f, 0f, true);
+                Tocar(Tipo.Charles, 0f, 0f, 0.04f, s % 4 == 0 ? 0.35f : 0.15f, 70f, 0f, true);
+                float r = Hz(k_RaizElectro[0]);
+                Tocar(Tipo.Cuadrada, r, r, 0.1f, 0.3f, 16f, 0f, true);
+                if (s == 0) Tocar(Tipo.Sierra, Hz(83), Hz(83), 0.5f, 0.08f, 5f, 0f, true);
+            }
+        }
+
         // ---------------------------------------------------------------- secuenciador
 
         void Pulso(int beat, int modo)
@@ -189,10 +276,19 @@ namespace PickABoo.Captura
             if (r != m_RevV) { m_RevV = r; GolpeRevelar(); }
             if (a != m_AciV) { m_AciV = a; GolpeAcierto(); }
             if (f != m_FalV) { m_FalV = f; GolpeFallo(); }
+            int cho = m_Cho, rb = m_Reb, cz = m_Chi;
+            if (cho != m_ChoV) { m_ChoV = cho; GolpeChoque(); }
+            if (rb != m_RebV) { m_RebV = rb; GolpeRebote(); }
+            if (cz != m_ChiV) { m_ChiV = cz; GolpeChispazo(); }
+            int tr = m_Tru;
+            if (tr != m_TruV) { m_TruV = tr; GolpeTrueno(); }
+            bool electro = m_Estilo == (int)Estilo.Electro;
 
             int modo = m_Modo;
             float objetivoVol = modo == (int)Modo.Silencio ? 0f : m_Intensidad;
-            float paso = (modo == (int)Modo.Suspense ? 0.75f : 1f) * Mathf.Clamp(m_Tempo, 0.3f, 3f) * k_Bpm / 60f / m_Fs;
+            float paso = electro
+                ? Mathf.Clamp(m_Tempo, 0.3f, 3f) * k_BpmElectro / 60f * 4f / m_Fs   // en semicorcheas
+                : (modo == (int)Modo.Suspense ? 0.75f : 1f) * Mathf.Clamp(m_Tempo, 0.3f, 3f) * k_Bpm / 60f / m_Fs;
             float pasoVol = 1f / (0.6f * m_Fs);
             const float dosPi = Mathf.PI * 2f;
 
@@ -203,7 +299,7 @@ namespace PickABoo.Captura
                 {
                     m_Beat += paso;
                     int b = (int)m_Beat;
-                    if (b != m_BeatEntero) { m_BeatEntero = b; Pulso(b, modo); }
+                    if (b != m_BeatEntero) { m_BeatEntero = b; if (electro) PasoElectro(b, modo); else Pulso(b, modo); }
                 }
                 m_Vol = Mathf.MoveTowards(m_Vol, objetivoVol, pasoVol);
 
@@ -215,7 +311,9 @@ namespace PickABoo.Captura
                     if (vz.retraso > 0) { vz.retraso--; continue; }
                     float t = vz.n / m_Fs;
                     float k = vz.n / (float)vz.largo;
-                    float fr = vz.tipo == Tipo.Barrido ? vz.f0 * Mathf.Pow(vz.f1 / vz.f0, k) : Mathf.Lerp(vz.f0, vz.f1, k);
+                    float fr = vz.tipo == Tipo.Barrido ? vz.f0 * Mathf.Pow(vz.f1 / vz.f0, k)
+                             : vz.tipo == Tipo.Bombo ? vz.f1 + (vz.f0 - vz.f1) * Mathf.Exp(-t * 28f)
+                             : Mathf.Lerp(vz.f0, vz.f1, k);
                     if (vz.vibrato > 0f) fr *= 1f + vz.vibrato * Mathf.Sin(dosPi * 5.5f * t) * Mathf.Min(1f, t / 0.25f);
                     vz.fase += fr / m_Fs;
                     if (vz.fase > 1f) vz.fase -= 1f;
@@ -247,6 +345,31 @@ namespace PickABoo.Captura
                         case Tipo.Metal:     // metales de fanfarria
                             env = Mathf.Min(1f, t / 0.02f) * Mathf.Min(1f, (1f - k) / 0.2f);
                             x = Mathf.Sin(ph) + 0.5f * Mathf.Sin(2f * ph) + 0.33f * Mathf.Sin(3f * ph) + 0.22f * Mathf.Sin(4f * ph) + 0.15f * Mathf.Sin(5f * ph);
+                            break;
+                        case Tipo.Bombo:
+                            env = Mathf.Exp(-vz.decay * t) * Mathf.Min(1f, t / 0.002f);
+                            x = Mathf.Sin(ph) * 1.3f;
+                            break;
+                        case Tipo.Charles:   // ruido con paso alto
+                        {
+                            float rn = (float)m_Rnd.NextDouble() * 2f - 1f;
+                            float alto = rn - vz.lp;
+                            vz.lp += 0.35f * (rn - vz.lp);
+                            env = Mathf.Exp(-vz.decay * t);
+                            x = alto;
+                            break;
+                        }
+                        case Tipo.Caja:
+                            env = Mathf.Exp(-vz.decay * t) * Mathf.Min(1f, t / 0.002f);
+                            x = ((float)m_Rnd.NextDouble() * 2f - 1f) * 0.8f + Mathf.Sin(ph) * 0.5f;
+                            break;
+                        case Tipo.Cuadrada:  // cuadrada suave (pocos armónicos)
+                            env = Mathf.Exp(-vz.decay * t) * Mathf.Min(1f, t / 0.004f);
+                            x = Mathf.Sin(ph) + Mathf.Sin(3f * ph) / 3f + Mathf.Sin(5f * ph) / 5f;
+                            break;
+                        case Tipo.Sierra:
+                            env = Mathf.Exp(-vz.decay * t) * Mathf.Min(1f, t / 0.003f);
+                            x = Mathf.Sin(ph) + Mathf.Sin(2f * ph) / 2f + Mathf.Sin(3f * ph) / 3f + Mathf.Sin(4f * ph) / 4f;
                             break;
                         default:             // trombón con "wah": los armónicos altos se abren y se cierran
                         {

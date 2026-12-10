@@ -14,6 +14,24 @@ namespace PickABoo.Captura
         /// <summary>Material para estrellas, gotas y halo (lo pone el Boocatcher).</summary>
         public static Material MaterialBrillo;
 
+        static Material s_Neutro;
+        /// <summary>
+        /// El mismo material de brillo pero sin su tinte verde: el color lo pone el vértice (estelas, rayos, chispas).
+        /// </summary>
+        public static Material MaterialBrilloNeutro
+        {
+            get
+            {
+                if (s_Neutro != null) return s_Neutro;
+                if (MaterialBrillo == null) return null;
+                s_Neutro = new Material(MaterialBrillo) { name = "BrilloNeutro" };
+                if (s_Neutro.HasProperty("_BaseColor")) s_Neutro.SetColor("_BaseColor", Color.white);
+                if (s_Neutro.HasProperty("_Color")) s_Neutro.SetColor("_Color", Color.white);
+                if (s_Neutro.HasProperty("_TintColor")) s_Neutro.SetColor("_TintColor", Color.white);
+                return s_Neutro;
+            }
+        }
+
         static readonly Color k_Amarillo = new Color(1f, 0.85f, 0.2f);
         static readonly Color k_Naranja = new Color(1f, 0.45f, 0.15f);
 

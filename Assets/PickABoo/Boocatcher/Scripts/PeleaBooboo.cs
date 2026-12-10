@@ -487,7 +487,7 @@ namespace PickABoo.Captura
                 tr.time = 0.3f;
                 tr.minVertexDistance = 0.02f;
                 tr.widthCurve = AnimationCurve.Linear(0f, f.transform.lossyScale.y * 0.35f, 1f, 0f);
-                tr.sharedMaterial = IndicadoresFantasma.MaterialBrillo;
+                tr.sharedMaterial = IndicadoresFantasma.MaterialBrilloNeutro;
                 tr.startColor = new Color(k_Rosa.r, k_Rosa.g, k_Rosa.b, 0.55f);
                 tr.endColor = new Color(k_Rosa.r, k_Rosa.g, k_Rosa.b, 0f);
                 tr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -514,7 +514,9 @@ namespace PickABoo.Captura
         // ---------------------------------------------------------------- humo
 
         /// <summary>Nube de humo rosa que tapa la vista un momento.</summary>
-        public static void Humo(Vector3 posicion, float tamano)
+        public static void Humo(Vector3 posicion, float tamano) => Humo(posicion, tamano, new Color(1f, 0.72f, 0.88f, 1f));
+
+        public static void Humo(Vector3 posicion, float tamano, Color color)
         {
             var go = new GameObject("HumoBooboo");
             go.transform.position = posicion;
@@ -528,7 +530,7 @@ namespace PickABoo.Captura
             main.startSpeed = new ParticleSystem.MinMaxCurve(0.25f * tamano, 0.9f * tamano);
             main.startSize = new ParticleSystem.MinMaxCurve(0.3f * tamano, 0.65f * tamano);
             main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-            main.startColor = new Color(1f, 0.72f, 0.88f, 1f);
+            main.startColor = color;
             main.gravityModifier = -0.03f;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.stopAction = ParticleSystemStopAction.Destroy;
@@ -579,7 +581,5 @@ namespace PickABoo.Captura
             return s_MatHumo;
         }
 
-        static T Valor<T>(T[] lista, int i, T porDefecto)
-            => lista != null && lista.Length > 0 ? lista[Mathf.Clamp(i, 0, lista.Length - 1)] : porDefecto;
     }
 }
