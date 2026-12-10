@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 
 namespace PickABoo.Captura
@@ -43,25 +44,54 @@ namespace PickABoo.Captura
 
         class Portal
         {
-            public LineRenderer aro, espiral;
+            public MeshRenderer disco;
             public Vector3 c, n;
-            public float radio = 0.27f, abierto, objetivo, brillo, giro = 1f;
-            public bool Vivo => aro != null;
+            public float radio = 0.3f, abierto, objetivo, brillo, tAbre, tChispas;
+            public bool Vivo => disco != null;
         }
 
         readonly List<Portal> m_Portales = new List<Portal>();
-        static readonly Vector3[] s_PtsAro = new Vector3[32];
-        static readonly Vector3[] s_PtsEspiral = new Vector3[40];
+        static Material s_MatPortal;
+        static MaterialPropertyBlock s_Mpb;
+        static readonly int k_IdAbierto = Shader.PropertyToID("_Abierto");
+        static readonly int k_IdBrillo = Shader.PropertyToID("_Brillo");
+        static readonly int k_IdGiro = Shader.PropertyToID("_Giro");
+        static readonly int k_IdBaseColor = Shader.PropertyToID("_BaseColor");
+
+        static Material MaterialPortal
+        {
+            get
+            {
+                if (s_MatPortal != null) return s_MatPortal;
+                var sh = Resources.Load<Shader>("PortalVortice");
+                if (sh == null) sh = Shader.Find("PickABoo/PortalVortice");
+                if (sh != null) s_MatPortal = new Material(sh) { name = "PortalVortice" };
+                else
+                {
+                    // sin el shader: disco azul plano para no romper nada
+                    s_MatPortal = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { name = "PortalPlano" };
+                    s_MatPortal.SetColor(k_IdBaseColor, new Color(0.3f, 0.6f, 1f));
+                }
+                return s_MatPortal;
+            }
+        }
 
         Portal AbrirPortal(Vector3 centro, float radio)
         {
             var p = new Portal { c = centro, radio = radio, objetivo = 1f };
-            p.aro = Linea("PortalAro", s_PtsAro.Length);
-            p.aro.loop = true;
-            p.espiral = Linea("PortalEspiral", s_PtsEspiral.Length);
+            var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            go.name = "PortalBoobert";
+            var col = go.GetComponent<Collider>();
+            if (col) Destroy(col);
+            p.disco = go.GetComponent<MeshRenderer>();
+            p.disco.sharedMaterial = MaterialPortal;
+            p.disco.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            p.disco.receiveShadows = false;
+            go.transform.position = centro;
+            go.transform.localScale = Vector3.zero;
             m_Portales.Add(p);
-            Confeti(centro, 12);
-            if (m_Real.Voz) m_Real.Voz.Puf();
+            Confeti(centro, 10);
+            if (m_Real.Voz) m_Real.Voz.Puf();   // ¡fwoom!
             return p;
         }
 
@@ -73,16 +103,25 @@ namespace PickABoo.Captura
         void ActualizarPortales(float dt)
         {
             var cam = Camara;
+            if (s_Mpb == null) s_Mpb = new MaterialPropertyBlock();
             for (int i = m_Portales.Count - 1; i >= 0; i--)
             {
                 var p = m_Portales[i];
                 if (!p.Vivo) { m_Portales.RemoveAt(i); continue; }
-                p.abierto = Mathf.MoveTowards(p.abierto, p.objetivo, dt * (p.objetivo > 0f ? 3.5f : 5f));
+                p.tAbre += dt;
+                if (p.objetivo > 0f)
+                {
+                    // se abre con rebote: 0 → 1,15 → 1
+                    float k = Mathf.Clamp01(p.tAbre / 0.45f);
+                    float rebote = k < 0.6f ? Mathf.Lerp(0f, 1.15f, Mathf.SmoothStep(0f, 1f, k / 0.6f)) : Mathf.Lerp(1.15f, 1f, (k - 0.6f) / 0.4f);
+                    p.abierto = Mathf.Max(p.abierto, rebote);
+                    if (k >= 1f) p.abierto = 1f;
+                }
+                else p.abierto = Mathf.MoveTowards(p.abierto, 0f, dt * 4f);
                 p.brillo = Mathf.MoveTowards(p.brillo, 0f, dt * 1.5f);
                 if (p.abierto <= 0f && p.objetivo <= 0f)
                 {
-                    Destroy(p.aro.gameObject);
-                    Destroy(p.espiral.gameObject);
+                    Destroy(p.disco.gameObject);
                     m_Portales.RemoveAt(i);
                     continue;
                 }
@@ -90,32 +129,35 @@ namespace PickABoo.Captura
                 Vector3 n = cam ? cam.position - p.c : Vector3.forward;
                 n.y = 0f;
                 p.n = n.sqrMagnitude > 0.001f ? n.normalized : Vector3.forward;
-                Vector3 der = Vector3.Cross(Vector3.up, p.n).normalized, arr = Vector3.up;
-                float t = Time.time;
-                float r = p.radio * Mathf.SmoothStep(0f, 1f, p.abierto) * (1f + 0.04f * Mathf.Sin(t * 7f));
-                for (int k = 0; k < s_PtsAro.Length; k++)
+                var tr = p.disco.transform;
+                tr.position = p.c;
+                tr.rotation = Quaternion.LookRotation(-p.n, Vector3.up);
+                tr.localScale = Vector3.one * p.radio * 2.3f * (1f + 0.1f * p.brillo);
+                s_Mpb.Clear();
+                s_Mpb.SetFloat(k_IdAbierto, p.abierto);
+                s_Mpb.SetFloat(k_IdBrillo, p.brillo * 1.5f);
+                s_Mpb.SetFloat(k_IdGiro, 2.5f * (1f + p.brillo));
+                p.disco.SetPropertyBlock(s_Mpb);
+
+                // chispitas azules que salen del borde
+                p.tChispas -= dt;
+                if (p.tChispas <= 0f && p.abierto > 0.5f && m_Confeti != null)
                 {
-                    float a = k * Mathf.PI * 2f / s_PtsAro.Length;
-                    s_PtsAro[k] = p.c + (der * Mathf.Cos(a) + arr * Mathf.Sin(a)) * r * Random.Range(0.97f, 1.03f);
+                    p.tChispas = 0.06f / (1f + p.brillo);
+                    Vector3 der = Vector3.Cross(Vector3.up, p.n).normalized;
+                    float a = Random.value * Mathf.PI * 2f;
+                    Vector3 radial = der * Mathf.Cos(a) + Vector3.up * Mathf.Sin(a);
+                    var ep = new ParticleSystem.EmitParams
+                    {
+                        applyShapeToPosition = false,
+                        position = p.c + radial * p.radio * 0.95f,
+                        velocity = radial * Random.Range(0.2f, 0.6f) + p.n * 0.1f,
+                        startColor = Random.value < 0.3f ? new Color(1.5f, 1.6f, 2f) : new Color(0.4f, 0.9f, 2f),
+                        startSize = Random.Range(0.012f, 0.025f),
+                        startLifetime = Random.Range(0.3f, 0.6f),
+                    };
+                    m_Confeti.Emit(ep, 1);
                 }
-                p.aro.SetPositions(s_PtsAro);
-                float vel = (2.5f + 6f * p.brillo) * p.giro;
-                for (int k = 0; k < s_PtsEspiral.Length; k++)
-                {
-                    float s = k / (float)(s_PtsEspiral.Length - 1);
-                    float a = s * Mathf.PI * 2f * 2.5f - t * vel;
-                    s_PtsEspiral[k] = p.c + (der * Mathf.Cos(a) + arr * Mathf.Sin(a)) * r * s - p.n * 0.02f;
-                }
-                p.espiral.SetPositions(s_PtsEspiral);
-                float b = 1.4f + 2f * p.brillo;
-                Color col = new Color(k_Azul.r * b, k_Azul.g * b, k_Azul.b * b, Mathf.Clamp01(p.abierto * 1.2f));
-                p.aro.startColor = p.aro.endColor = col;
-                p.aro.widthMultiplier = 0.03f + 0.02f * p.brillo;
-                Color ce = new Color(col.r * 0.8f, col.g * 0.9f, col.b, col.a * 0.75f);
-                p.espiral.startColor = new Color(1.5f, 1.5f, 1.8f, col.a);
-                p.espiral.endColor = ce;
-                p.espiral.widthMultiplier = 0.015f;
-                p.aro.enabled = p.espiral.enabled = p.abierto > 0.01f;
             }
         }
 
@@ -140,7 +182,7 @@ namespace PickABoo.Captura
             {
                 float ang = a0 + i * 360f / cuantos + (i == 0 && primeroDelante ? 0f : Random.Range(-20f, 20f));
                 Vector3 pos = Valido(PosAlrededor(ang, Random.Range(2f, 2.5f), Random.Range(-0.1f, 0.4f)));
-                AbrirPortal(pos, 0.27f);
+                AbrirPortal(pos, 0.32f);
             }
         }
 
@@ -161,9 +203,11 @@ namespace PickABoo.Captura
 
         protected override void OnDestroy()
         {
-            foreach (var p in m_Portales) { if (p.aro) Destroy(p.aro.gameObject); if (p.espiral) Destroy(p.espiral.gameObject); }
+            foreach (var p in m_Portales) if (p.disco) Destroy(p.disco.gameObject);
             if (m_Confeti) Destroy(m_Confeti.gameObject);
             if (m_Sombra) Destroy(m_Sombra.gameObject);
+            if (m_Texto) Destroy(m_Texto.gameObject);
+            if (m_Flecha) Destroy(m_Flecha.gameObject);
             base.OnDestroy();
         }
 
@@ -186,6 +230,7 @@ namespace PickABoo.Captura
                 StopAllCoroutines();
                 CerrarTodos();
                 if (m_Sombra) m_Sombra.enabled = false;
+            OcultarAvisos();
                 enabled = false;
                 return;
             }
@@ -232,56 +277,77 @@ namespace PickABoo.Captura
             m_Real.CargandoAtaque = 0f;
         }
 
-        // ================================================================ entrada: portal gigante y ¡BOO!
+        // ================================================================ entrada: los 3 portales delante
 
+        /// <summary>
+        /// Apagón; se abren 3 portales delante de ti y Boobert sale de uno, se mete y sale del siguiente, y del
+        /// tercero (enseña que sale de los portales). Se cierran a la vez y empieza la búsqueda alrededor.
+        /// </summary>
         protected override IEnumerator Entrada()
         {
             yield return null;
             CrearEfectos();
             AmbienteJefe.Guardar();
             Color tinte = Color.Lerp(Color.white, ColorJefe, 0.6f);
-            AmbienteJefe.Fijar(0.15f, tinte, 0.35f);
-            yield return new WaitForSeconds(0.6f);
+            AmbienteJefe.Fijar(0.12f, tinte, 0.35f);
+            if (Musica) { Musica.modo = SonidoJefe.Modo.Suspense; Musica.intensidad = 0.6f; }
+            yield return new WaitForSeconds(0.8f);
 
-            // risitas desde portalitos que se abren y se cierran a tu alrededor
-            float a0 = Random.Range(0f, 360f);
+            Vector3 frente = FrenteHorizontal();
+            float[] angulos = { -35f, 0f, 35f };
+            var portales = new Portal[3];
             for (int i = 0; i < 3; i++)
             {
-                Vector3 pos = Valido(PosAlrededor(a0 + i * 120f, 2.2f, 0.2f));
-                var mini = AbrirPortal(pos, 0.15f);
-                RisaEn(pos);
-                yield return new WaitForSeconds(0.45f);
-                CerrarPortal(mini);
+                portales[i] = AbrirPortal(Valido(PosAlrededor(angulos[i], 2.2f, 0.15f, frente)), 0.36f);
+                yield return new WaitForSeconds(0.35f);
             }
-            yield return new WaitForSeconds(0.3f);
+            AmbienteJefe.Fijar(0.4f, tinte, 0.35f);
+            yield return new WaitForSeconds(0.4f);
 
-            // portal gigante delante
-            Vector3 frente = FrenteHorizontal();
-            Vector3 centro = Valido(PosAlrededor(0f, 2.4f, 0.15f, frente));
-            var grande = AbrirPortal(centro, 0.7f);
-            grande.brillo = 1f;
-            for (float t = 0f; t < 1f; t += Time.deltaTime) { grande.brillo = 0.5f + 0.5f * t; yield return null; }
+            // sale de uno, luego del otro, luego del otro (en orden aleatorio)
+            int[] orden = { 0, 1, 2 };
+            for (int i = 2; i > 0; i--) { int k = Random.Range(0, i + 1); (orden[i], orden[k]) = (orden[k], orden[i]); }
+            for (int n = 0; n < 3; n++)
+            {
+                var pt = portales[orden[n]];
+                pt.brillo = 1f;
+                m_Real.MoverA(pt.c, true);
+                yield return new WaitForSeconds(0.35f);
+                m_Real.Oculto = false;
+                m_Real.Pop();
+                m_Real.MoverA(Valido(pt.c + pt.n * 0.45f), false);
+                Confeti(pt.c, n == 0 ? 50 : 25);
+                if (n == 0)
+                {
+                    if (m_Real.Voz) m_Real.Voz.Chillido(true);
+                    if (Musica) Musica.Boo();
+                    m_Real.Brillar(Color.white * 1.8f, 1.6f, 0.4f);
+                }
+                else if (n == 1) { if (Musica) Musica.Pedorreta(); if (m_Real.Voz) m_Real.Voz.Risa(); }
+                else if (m_Real.Voz) m_Real.Voz.Risa();
+                // se balancea burlón un momento y se mete
+                float quieto = n == 2 ? 1.3f : 0.9f;
+                Vector3 fuera = m_Real.Ancla;
+                Vector3 der = Vector3.Cross(Vector3.up, pt.n).normalized;
+                for (float t = 0f; t < quieto; t += Time.deltaTime)
+                {
+                    m_Real.MoverA(fuera + der * 0.08f * Mathf.Sin(t * 8f), false);
+                    yield return null;
+                }
+                m_Real.MoverA(pt.c, false);
+                yield return new WaitForSeconds(0.22f);
+                Confeti(pt.c, 8);
+                m_Real.Oculto = true;
+                yield return new WaitForSeconds(0.25f);
+            }
 
-            // ¡BOO!
-            m_Real.MoverA(centro, true);
-            m_Real.Oculto = false;
-            m_Real.Pop();
-            m_Real.MoverA(Valido(Vector3.Lerp(centro, Camara ? Camara.position : centro, 0.35f)), false);
-            if (m_Real.Voz) m_Real.Voz.Chillido(true);
-            if (Musica) { Musica.Boo(); Musica.Confeti(); }
-            Confeti(centro, 90);
-            AmbienteJefe.Fijar(0.55f, tinte, 0.35f);
-            m_Real.Brillar(Color.white * 1.8f, 1.6f, 0.5f);
-            yield return new WaitForSeconds(0.9f);
+            // se cierran todos a la vez y empieza la música
+            foreach (var pt in portales) { pt.brillo = 1f; CerrarPortal(pt); Confeti(pt.c, 15); }
+            if (Musica) Musica.Confeti();
             if (m_Real.Voz) m_Real.Voz.Risa();
-            yield return new WaitForSeconds(0.6f);
-
-            // se tira de cabeza al portal
-            m_Real.MoverA(centro, false);
-            yield return new WaitForSeconds(0.3f);
-            Confeti(centro, 25);
+            AmbienteJefe.Fijar(0.5f, tinte, 0.35f);
             Esconderse();
-            CerrarPortal(grande);
+            yield return new WaitForSeconds(0.6f);
             m_EntradaHecha = true;
             m_Director = StartCoroutine(Bromas(true));
         }
@@ -304,10 +370,17 @@ namespace PickABoo.Captura
                 }
                 else if (fase == 2)
                 {
-                    // asomada de calentamiento y luego el susto
-                    if (ronda % 3 == 0) RepartirPortales(3, false);
-                    if (ronda % 2 == 0) yield return Asomar(false, false);
-                    else yield return Susto(Valor(Perfil.avisoSusto, 1, 2f), 0f);
+                    // primero el susto (portal a tu espalda) y entre susto y susto una asomada
+                    if (ronda % 2 == 1)
+                    {
+                        if (ronda % 4 == 1) RepartirPortales(3, false);
+                        yield return Asomar(false, false);
+                    }
+                    else
+                    {
+                        CerrarTodos();
+                        yield return Susto(Valor(Perfil.avisoSusto, 1, 2f) + (ronda == 0 ? 0.6f : 0f), 0f);
+                    }
                 }
                 else
                 {
@@ -385,70 +458,181 @@ namespace PickABoo.Captura
 
         // ---------------------------------------------------------------- susto al revés
 
+        Portal m_PortalSusto;
+
         /// <summary>
-        /// Se cuela detrás de ti: su sombra azul se acerca por el suelo con risitas y, al llegar, ¡BOO!.
-        /// Si le apuntas a tiempo, el asustado es él. 'angulo' respecto a donde miras (0 = justo detrás).
+        /// Susto al revés, como duelo legible:
+        ///  1) se abre su portal a tu espalda (fwoom) y una flecha azul con "¡DETRÁS!" te dice hacia dónde girarte;
+        ///  2) al verlo sale del portal y SE INFLA para gritar ("¡APUNTA!"): si le apuntas antes de que termine,
+        ///     el asustado es él; si no, ¡BOO! en tu cara.
+        /// 'angulo' respecto a donde miras (0 = justo detrás, con algo de azar).
         /// </summary>
-        IEnumerator Susto(float aviso, float angulo)
+        IEnumerator Susto(float carga, float angulo)
         {
             var cam = Camara;
             if (cam == null) yield break;
             m_Paso = Paso.SustoAviso;
             Esconderse();
             Vector3 frente = FrenteHorizontal();
-            float ang = 180f + (angulo != 0f ? angulo - Mathf.Sign(angulo) * 180f : Random.Range(-35f, 35f));
+            float ang = angulo != 0f ? angulo : 180f + Random.Range(-35f, 35f);
             Vector3 dir = Quaternion.AngleAxis(ang, Vector3.up) * frente;
-            Vector3 desde = Valido(cam.position + dir * 2.6f);
-            Vector3 hasta = Valido(new Vector3(cam.position.x, cam.position.y - 0.05f, cam.position.z) + dir * 0.95f);
-            float sueloY = Suelo(cam.position);
+            Vector3 cabeza = new Vector3(cam.position.x, cam.position.y - 0.05f, cam.position.z);
+            Vector3 boca = Valido(cabeza + dir * 2.4f + Vector3.up * 0.1f);
+            Vector3 fuera = Valido(cabeza + dir * 1.6f);
+            Vector3 cara = Valido(cabeza + dir * 0.7f);
 
-            float tRisa = 0f;
-            for (float t = 0f; t < aviso; t += Time.deltaTime)
+            // 1) aviso: portal a tu espalda + flecha "¡DETRÁS!" hasta que lo veas
+            m_PortalSusto = AbrirPortal(boca, 0.4f);
+            m_PortalSusto.brillo = 1f;
+            m_Real.MoverA(boca, true);
+            if (m_Real.Voz) { m_Real.Voz.Puf(); m_Real.Voz.Risa(); }
+            if (Musica) Musica.Rebote();
+            float tRisa = 0.6f, tLatido = 0f;
+            for (float t = 0f; t < 3.5f; t += Time.deltaTime)
             {
-                float k = t / aviso;
-                Vector3 p = Vector3.Lerp(desde, hasta, Mathf.SmoothStep(0f, 1f, k));
-                m_Real.MoverA(p, true);
-                PintarSombra(new Vector3(p.x, sueloY + 0.02f, p.z), k);
+                bool visto = ALaVista(boca);
+                if (visto && t > 0.4f) break;
+                Avisar(boca, "¡DETRÁS!", true);
+                m_PortalSusto.brillo = Mathf.Max(m_PortalSusto.brillo, 0.6f);
                 tRisa -= Time.deltaTime;
-                if (tRisa <= 0f)
-                {
-                    tRisa = Mathf.Lerp(0.8f, 0.35f, k);
-                    if (m_Real.Voz) m_Real.Voz.Risa();   // susurros 3D que se acercan
-                    Confeti(new Vector3(p.x, sueloY + 0.05f, p.z), 2);
-                }
-                if (k > 0.75f && Boocatcher.Activo) Boocatcher.Activo.Temblor(0.12f);
+                if (tRisa <= 0f) { tRisa = 0.7f; if (m_Real.Voz) m_Real.Voz.Risa(); }
+                tLatido -= Time.deltaTime;
+                if (tLatido <= 0f) tLatido = 0.5f;
+                if (tLatido > 0.42f && Boocatcher.Activo) Boocatcher.Activo.Temblor(0.3f);
                 yield return null;
             }
-            if (m_Sombra) m_Sombra.enabled = false;
 
-            // ¡BOO!
+            // 2) sale y se infla para gritar
             m_Paso = Paso.SustoBoo;
-            m_Real.MoverA(hasta, true);
+            m_Real.MoverA(boca, true);
             m_Real.Oculto = false;
             m_Real.Pop();
-            if (m_Real.Voz) m_Real.Voz.Chillido(true);
-            if (Musica) Musica.Boo();
-            m_Real.Brillar(Color.white * 2f, 1.8f, 0.3f);
-            float ventana = Mathf.Max(0.15f, Perfil.ventanaContraSusto);
-            for (float t = 0f; t < ventana; t += Time.deltaTime)
+            m_Real.MoverA(fuera, false);
+            Confeti(boca, 15);
+            if (m_Real.Voz) { m_Real.Voz.Risa(); m_Real.Voz.Zumbido(carga); }
+            float tPulso = 0f;
+            for (float t = 0f; t < carga; t += Time.deltaTime)
             {
-                var arma = Boocatcher.Activo;
-                if (arma != null && arma.EnCono(m_Real.transform.position, 0.3f, 12f))
+                float k = t / carga;
+                m_Real.CargandoAtaque = Mathf.Max(0.01f, k);
+                m_Real.MoverA(fuera + Random.insideUnitSphere * 0.015f * k, false);
+                Avisar(m_Real.transform.position + Vector3.up * 0.38f, "¡APUNTA!", false);
+                tPulso -= Time.deltaTime;
+                if (tPulso <= 0f)
                 {
-                    yield return ContraSusto();
-                    yield break;
+                    tPulso = Mathf.Lerp(0.35f, 0.08f, k);
+                    m_Real.Brillar(Color.white * 1.4f, Mathf.Lerp(0.5f, 1.5f, k), tPulso * 0.9f);
+                }
+                var arma = Boocatcher.Activo;
+                if (arma != null)
+                {
+                    arma.Temblor(0.05f + 0.3f * k);
+                    if (arma.EnCono(m_Real.transform.position, 0.3f, 10f))
+                    {
+                        // ¡lo asustaste tú!
+                        OcultarAvisos();
+                        m_Real.CargandoAtaque = 0f;
+                        if (m_Real.Voz) m_Real.Voz.CortarZumbido();
+                        yield return ContraSusto();
+                        CerrarPortal(m_PortalSusto);
+                        yield break;
+                    }
                 }
                 yield return null;
             }
+            OcultarAvisos();
+            m_Real.CargandoAtaque = 0f;
 
-            // te asustó él
+            // ¡BOO! en tu cara
+            m_Real.MoverA(cara, false);
+            if (m_Real.Voz) m_Real.Voz.Chillido(true);
+            if (Musica) Musica.Boo();
+            m_Real.Brillar(Color.white * 2.2f, 2f, 0.35f);
+            Confeti(m_Real.transform.position, 30);
+            StartCoroutine(Fogonazo(1.3f));
+            if (Boocatcher.Activo) Boocatcher.Activo.Temblor(0.6f);
+            yield return new WaitForSeconds(0.12f);
             TeHanDado(ColorJefe);
             if (m_Real.Voz) m_Real.Voz.Risa();
             if (Musica) Musica.Pedorreta();
-            Confeti(m_Real.transform.position, 20);
-            yield return new WaitForSeconds(0.6f);
+            yield return new WaitForSeconds(0.5f);
+            if (m_Real.Voz) m_Real.Voz.Risa();
+            m_Real.MoverA(boca, false);
+            yield return new WaitForSeconds(0.35f);
             Esconderse();
+            CerrarPortal(m_PortalSusto);
             m_Paso = Paso.Escondido;
+        }
+
+        // ---------------------------------------------------------------- avisos en tu vista
+
+        TextMeshPro m_Texto;
+        LineRenderer m_Flecha;
+        static readonly Vector3[] s_PtsFlecha = new Vector3[3];
+
+        /// <summary>
+        /// Texto de aviso. enVista: fijo delante de tus ojos con una flecha hacia 'objetivo' (está fuera de tu vista);
+        /// si no, flota en 'objetivo' mirándote.
+        /// </summary>
+        void Avisar(Vector3 objetivo, string texto, bool enVista)
+        {
+            var cam = Camara;
+            if (cam == null) return;
+            if (m_Texto == null)
+            {
+                m_Texto = TextoFlotante.CrearTexto("AvisoBoobert", null, 1.3f, Color.white);
+                m_Flecha = Linea("FlechaBoobert", 3);
+                var mat = new Material(IndicadoresFantasma.MaterialBrilloNeutro) { renderQueue = 4000 };
+                m_Flecha.sharedMaterial = mat;
+            }
+            float t = Time.time;
+            bool parpadeo = Mathf.Sin(t * 14f) > -0.3f;
+            m_Texto.gameObject.SetActive(true);
+            m_Texto.text = texto;
+            m_Texto.color = new Color(0.6f, 0.85f, 1f);
+            if (enVista)
+            {
+                Vector3 haciaEl = objetivo - cam.position;
+                float lado = Vector3.Dot(cam.right, haciaEl) >= 0f ? 1f : -1f;
+                Vector3 baseF = cam.position + cam.forward * 0.6f + cam.right * lado * 0.2f;
+                m_Texto.transform.position = baseF - cam.up * 0.07f - cam.right * lado * 0.04f;
+                m_Texto.transform.rotation = Quaternion.LookRotation(m_Texto.transform.position - cam.position, cam.up);
+                m_Texto.transform.localScale = Vector3.one * (0.55f + 0.04f * Mathf.Sin(t * 10f));
+                // flecha "›" o "‹" que empuja hacia el lado donde está
+                float empuje = 0.02f * Mathf.Repeat(t * 2.5f, 1f);
+                Vector3 punta = baseF + cam.right * lado * (0.05f + empuje);
+                s_PtsFlecha[0] = baseF + cam.right * lado * empuje + cam.up * 0.045f;
+                s_PtsFlecha[1] = punta;
+                s_PtsFlecha[2] = baseF + cam.right * lado * empuje - cam.up * 0.045f;
+                m_Flecha.SetPositions(s_PtsFlecha);
+                m_Flecha.startColor = m_Flecha.endColor = new Color(0.7f, 1.3f, 2.2f, parpadeo ? 1f : 0.3f);
+                m_Flecha.widthMultiplier = 0.012f;
+                m_Flecha.enabled = true;
+            }
+            else
+            {
+                m_Texto.transform.position = objetivo;
+                m_Texto.transform.rotation = Quaternion.LookRotation(objetivo - cam.position, Vector3.up);
+                m_Texto.transform.localScale = Vector3.one * (1f + 0.1f * Mathf.Sin(t * 12f));
+                m_Flecha.enabled = false;
+            }
+        }
+
+        void OcultarAvisos()
+        {
+            if (m_Texto) m_Texto.gameObject.SetActive(false);
+            if (m_Flecha) m_Flecha.enabled = false;
+        }
+
+        IEnumerator Fogonazo(float fuerza)
+        {
+            Color tinte = Color.Lerp(Color.white, ColorJefe, 0.6f);
+            float baseLuz = m_FaseActiva >= 3 ? 0.35f : 0.5f;
+            AmbienteJefe.Fijar(baseLuz + fuerza, Color.white, 0f);
+            yield return new WaitForSeconds(0.06f);
+            AmbienteJefe.Fijar(0.1f, tinte, 0.35f);
+            yield return new WaitForSeconds(0.05f);
+            AmbienteJefe.Fijar(baseLuz, tinte, 0.35f);
         }
 
         /// <summary>¡Lo asustaste tú!: salta, grita, tiembla y se le puede enganchar un rato.</summary>
@@ -488,6 +672,7 @@ namespace PickABoo.Captura
             m_Real.Intocable = false;
             m_Real.Oculto = false;
             if (m_Sombra) m_Sombra.enabled = false;
+            OcultarAvisos();
             while (m_Real.EstadoActual == FantasmaCapturable.Estado.Atrapado)
             {
                 // tras unos tirones se escapa por un portal (salvo en el remate)
@@ -499,6 +684,7 @@ namespace PickABoo.Captura
                 yield return null;
             }
             // ¡pop! y a otro portal
+            CerrarPortal(m_PortalSusto);
             var escape = AbrirPortal(m_Real.transform.position, 0.3f);
             escape.brillo = 1f;
             if (m_Real.Voz) m_Real.Voz.Risa();
@@ -514,6 +700,7 @@ namespace PickABoo.Captura
             m_Paso = Paso.Estallido;
             if (m_Real.EstadoActual == FantasmaCapturable.Estado.Atrapado) m_Real.SoltarCuerda();
             if (m_Sombra) m_Sombra.enabled = false;
+            OcultarAvisos();
             m_FaseActiva++;
             m_Real.SueloResistencia = UmbralFase(m_FaseActiva);
             m_TAturdido = 0f;
@@ -537,6 +724,8 @@ namespace PickABoo.Captura
             m_Real.MoverA(Vector3.Lerp(centro, Camara ? Camara.position : centro, 0.3f), false);
             yield return new WaitForSeconds(1.1f);
             if (m_Real.Voz) m_Real.Voz.Risa();
+            if (Musica && m_FaseActiva == 2) Musica.Pedorreta();   // "ahora te voy a asustar yo"
+            yield return new WaitForSeconds(m_FaseActiva == 2 ? 0.6f : 0f);
             m_Real.MoverA(centro, false);
             yield return new WaitForSeconds(0.35f);
             Confeti(centro, 30);
