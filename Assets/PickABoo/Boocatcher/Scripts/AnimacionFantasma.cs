@@ -33,7 +33,7 @@ namespace PickABoo.Captura
         float m_Aparecer, m_VelAparecer;
         Vector3 m_PosAnterior, m_Vel;
         Vector3 m_Inclinacion, m_VelInclinacion;   // eje*ángulo, con muelle
-        bool m_TirandoAntes, m_AvisandoAntes;
+        bool m_TirandoAntes, m_AvisandoAntes, m_EnojadoAntes;
 
         // ---------------------------------------------------------------- API (la llama el fantasma)
 
@@ -77,12 +77,15 @@ namespace PickABoo.Captura
             if (m_F.Avisando && !m_AvisandoAntes) Impulso(2f);   // "¡eh!": se estira al darse cuenta
             m_TirandoAntes = m_F.Tirando;
             m_AvisandoAntes = m_F.Avisando;
+            if (m_F.Enojado && !m_EnojadoAntes) Impulso(4f);   // se hincha de rabia
+            m_EnojadoAntes = m_F.Enojado;
 
             // forma objetivo según lo que está haciendo
             float objetivo = 0.035f * Mathf.Sin(t * 2.4f);   // respira
             var estado = m_F.EstadoActual;
             if (estado == FantasmaCapturable.Estado.Escapado) objetivo = 0.5f;
             else if (estado == FantasmaCapturable.Estado.Capturado) objetivo = 0.25f;
+            else if (m_F.Enojado) objetivo = 0.18f + 0.05f * Mathf.Sin(t * 28f);   // inflado, temblando de rabia
             else if (m_F.Avisando)
             {
                 // primero se yergue, luego se agacha (anticipación) para salir disparado

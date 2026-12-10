@@ -48,6 +48,14 @@ namespace PickABoo.Captura
         [Tooltip("Lo fino que es el borde en reposo (más alto = solo el contorno)")]
         [Range(0.5f, 6f)] public float potenciaReposo = 2.5f;
 
+        [Header("Berrinche (brazo recogido)")]
+        [Tooltip("Segundos con el brazo pegado al cuerpo antes de que se enoje y te jale")]
+        public float tiempoParaEnojarse = 1.3f;
+        [Tooltip("Lo rápido que se aleja jalándote (m/s)")]
+        public float velocidadBerrinche = 0.6f;
+        [Tooltip("Tensión máxima de la cuerda en el berrinche (por debajo de 1 = nunca se escapa por esto)")]
+        [Range(0f, 0.99f)] public float tensionMaxBerrinche = 0.85f;
+
         const float k_MetrosPorClic = 0.03f;
         const float k_SueloPasivo = 0.03f;   // aspirar sin más no lo captura: hace falta el remate
 
@@ -72,6 +80,10 @@ namespace PickABoo.Captura
         public Transform Boquilla => m_Boquilla;
         public bool Avisando => m_Fase == FaseTiron.Aviso;
         public bool Mareado => m_Fase == FaseTiron.Mareado;
+        /// <summary>Berrinche: tenías el brazo recogido demasiado tiempo y te está jalando.</summary>
+        public bool Enojado => m_Fase == FaseTiron.Berrinche && EstadoActual == Estado.Atrapado;
+        /// <summary>Segundos atrapado sin recibir succión (no le estás apuntando).</summary>
+        public float SinSuccion => m_SinSuccion;
         /// <summary>Agotado: el próximo tirón ganado lo captura.</summary>
         public bool EnRemate => EstadoActual == Estado.Atrapado && perfil != null && Resistencia01 <= perfil.umbralRemate;
         /// <summary>El tirón en curso es el del remate.</summary>
@@ -96,7 +108,7 @@ namespace PickABoo.Captura
         public event Action<FantasmaCapturable> AlEscapar;
         public event Action<FantasmaCapturable, Expresion> AlCambiarExpresion;
 
-        enum FaseTiron { Calma, Aviso, Tirando, Mareado }
+        enum FaseTiron { Calma, Aviso, Tirando, Mareado, Berrinche }
         FaseTiron m_Fase;
         float m_TFase, m_ProximoTiron;
         Vector3 m_DirTiron = Vector3.forward;
@@ -116,7 +128,7 @@ namespace PickABoo.Captura
         Vector3 m_PosVisual, m_VelVisual;
         bool m_VisualListo;
         SonidoFantasma m_Voz;
-        float m_TMal;
+        float m_TMal, m_TRecogido, m_TDestelloEnojo;
         AnimacionFantasma m_Anim;
         GestosFantasma m_Gestos;
 
@@ -129,6 +141,7 @@ namespace PickABoo.Captura
         static readonly Color k_GlowBien = new Color(0.5f, 1.6f, 1.3f);
         static readonly Color k_GlowPerfecto = new Color(2f, 1.5f, 0.4f);
         static readonly Color k_GlowEpico = new Color(2f, 0.6f, 1.6f);
+        static readonly Color k_GlowEnojo = new Color(2f, 0.45f, 0.2f);    // berrinche
         static readonly Color k_GlowBlanco = new Color(1.3f, 1.4f, 1.5f);   // reposo, agotado y al tragárselo
 
         void OnEnable() => Activos.Add(this);
@@ -293,9 +306,11 @@ namespace PickABoo.Captura
                 }
                 m_SinSuccion = 0f;
                 m_SinAtacar = 0f;
-                float mult = Tirando ? 0.25f : Mareado ? 2f : 1f;
+                float mult = Enojado ? 0f : Tirando ? 0.25f : Mareado ? 2f : 1f;
                 float suelo = Mathf.Min(Resistencia01, k_SueloPasivo);
                 Resistencia01 = Mathf.Max(suelo, Resistencia01 - s * mult * dt / Mathf.Max(0.1f, perfil.resistencia));
+                // castigo del berrinche: recupera vida mientras te jala
+                if (Enojado) Resistencia01 = Mathf.Min(1f, Resistencia01 + 2f * perfil.recuperacionPorSegundo * dt);
             }
             else if (EstadoActual == Estado.Atrapado)
             {
@@ -337,7 +352,13 @@ namespace PickABoo.Captura
                     Tension01 = Mathf.MoveTowards(Tension01, 0f, 0.15f * dt);
                     if (succion > 0f) Recoger(0.2f * succion * dt);
                     // con el brazo recogido no hay recorrido para tirar: espera a que lo estires (y luego un respiro)
-                    if (m_Captor != null && m_Captor.BrazoRecogido) m_TFase = Mathf.Min(m_TFase, m_ProximoTiron - 0.45f);
+                    if (m_Captor != null && m_Captor.BrazoRecogido)
+                    {
+                        m_TFase = Mathf.Min(m_TFase, m_ProximoTiron - 0.45f);
+                        m_TRecogido += dt;
+                        if (m_TRecogido >= tiempoParaEnojarse) { EmpezarBerrinche(); break; }
+                    }
+                    else m_TRecogido = 0f;
                     if (m_TFase >= m_ProximoTiron)
                     {
                         TironDeRemate = EnRemate;
@@ -413,6 +434,19 @@ namespace PickABoo.Captura
                     break;
                 }
 
+                case FaseTiron.Berrinche:
+                {
+                    // te jala: se aleja de la boquilla con la cuerda tensa
+                    Vector3 ejeB = transform.position - m_Boquilla.position;
+                    ejeB = ejeB.sqrMagnitude > 0.0001f ? ejeB.normalized : Vector3.forward;
+                    m_Ancla += ejeB * velocidadBerrinche * dt;
+                    Tension01 = Mathf.MoveTowards(Tension01, tensionMaxBerrinche, 0.4f * dt);
+                    m_TDestelloEnojo -= dt;
+                    if (m_TDestelloEnojo <= 0f) { m_TDestelloEnojo = 0.4f; Destello(k_GlowEnojo, 0.9f, 0.38f); }
+                    if (m_Captor == null || !m_Captor.BrazoRecogido) CalmarBerrinche();
+                    break;
+                }
+
                 case FaseTiron.Mareado:
                     Tension01 = Mathf.MoveTowards(Tension01, 0f, 0.8f * dt);
                     if (succion > 0f) Recoger(0.35f * succion * dt);
@@ -439,6 +473,28 @@ namespace PickABoo.Captura
             m_ProximoTiron = EnRemate
                 ? Random.Range(0.5f, 0.8f)
                 : Random.Range(perfil.pausaEntreTirones.x, Mathf.Max(perfil.pausaEntreTirones.x, perfil.pausaEntreTirones.y));
+        }
+
+        void EmpezarBerrinche()
+        {
+            CambiarFase(FaseTiron.Berrinche);
+            m_TRecogido = 0f;
+            m_TDestelloEnojo = 0f;
+            if (m_Boquilla != null) m_VelVisual += (transform.position - m_Boquilla.position).normalized * 3f;   // tirón hacia atrás
+            if (m_Voz) m_Voz.Chillido(false);
+            m_Captor?.EmpiezaBerrinche(this);
+        }
+
+        /// <summary>Estiraste el brazo: se le pasa el berrinche y el siguiente tirón llega enseguida.</summary>
+        void CalmarBerrinche()
+        {
+            if (m_Anim) m_Anim.Golpe(-0.3f);
+            if (m_Gestos) m_Gestos.Dolor(false);
+            CambiarFase(FaseTiron.Calma);
+            m_ProximoTiron = Random.Range(0.5f, 0.7f);
+            m_TRecogido = 0f;
+            Destello(k_GlowBlanco, 0.6f, 0.3f);
+            m_Captor?.FinBerrinche(this);
         }
 
         void GanarTiron(bool perfecto)

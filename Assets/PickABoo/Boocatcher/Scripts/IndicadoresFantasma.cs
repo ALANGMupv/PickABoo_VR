@@ -170,9 +170,11 @@ namespace PickABoo.Captura
             {
                 ayuda = "¡ESPERA!"; colorAyuda = new Color(1f, 0.75f, 0.3f);              // donde saldrá el "¡TIRA!"
             }
-            else if (m_TEsperandoBrazo > 0.35f)
+            else if (m_F.Enojado || m_TEsperandoBrazo > 0.35f
+                     || (m_F.EstadoActual == FantasmaCapturable.Estado.Atrapado && m_F.SinSuccion > 0.25f))
             {
-                ayuda = "¡ESTIRA EL BRAZO!"; colorAyuda = new Color(0.7f, 0.95f, 1f);
+                ayuda = "¡APUNTA!";
+                colorAyuda = m_F.Enojado ? new Color(1f, 0.45f, 0.3f) : new Color(0.7f, 0.95f, 1f);
                 // se mueve hacia el fantasma (lejos de ti): el gesto que tienes que hacer
                 Vector3 alFantasma = haciaJugador.sqrMagnitude > 0f ? -haciaJugador.normalized : Vector3.zero;
                 posAyuda = baseTextos + alFantasma * (0.08f * Mathf.Repeat(t * 1.5f, 1f));
@@ -184,7 +186,9 @@ namespace PickABoo.Captura
                 m_Ayuda.color = colorAyuda;
                 m_Ayuda.transform.position = posAyuda;
                 m_Ayuda.transform.rotation = mirar;
-                m_Ayuda.transform.localScale = Vector3.one * (1f + 0.08f * Mathf.Sin(t * 10f));
+                m_Ayuda.transform.localScale = m_F.Enojado && ayuda == "¡APUNTA!"
+                    ? Vector3.one * (1.35f + 0.15f * Mathf.Sin(t * 14f))   // berrinche: grande y latiendo
+                    : Vector3.one * (1f + 0.08f * Mathf.Sin(t * 10f));
             }
 
             // estrellas girando cuando está mareado

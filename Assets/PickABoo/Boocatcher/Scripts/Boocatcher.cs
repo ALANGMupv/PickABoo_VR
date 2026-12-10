@@ -100,6 +100,7 @@ namespace PickABoo.Captura
         [Tooltip("Por debajo de esta distancia cabeza→arma (hacia el fantasma) el brazo cuenta como recogido")]
         public float alcanceMinimo = 0.3f;
         float m_TVibrarEstira, m_TTiroAntes = -10f;
+        float m_Fuerza = 1f;   // baja en el berrinche: el arma pierde fuerza
         GuiaTiron m_Guia;
         /// <summary>Potencia real del motor (0-1).</summary>
         public float Motor01 => m_Motor;
@@ -278,8 +279,17 @@ namespace PickABoo.Captura
                 VibracionMando.Continuo(m_Mano, amp);
             }
             else if (m_Motor > 0.02f) VibracionMando.Continuo(m_Mano, m_Motor * vibracionMotor);
+            // berrinche: el fantasma te jala a tirones y el arma pierde fuerza
+            bool enojado = m_Enganchado != null && m_Enganchado.Enojado;
+            float fuerzaObjetivo = enojado ? 0.4f + 0.25f * Mathf.PerlinNoise(Time.unscaledTime * 9f, 0.7f) : 1f;
+            m_Fuerza = Mathf.Lerp(m_Fuerza, fuerzaObjetivo, 1f - Mathf.Exp(-10f * Time.unscaledDeltaTime));
+            if (enojado)
+            {
+                m_TVibrarEstira -= Time.unscaledDeltaTime;
+                if (m_TVibrarEstira <= 0f) { m_TVibrarEstira = 0.35f; VibracionMando.Pulso(m_Mano, 0.7f, 0.08f); ImpulsoCuerda(Vector3.up, 0.8f); }
+            }
             // esperando a que estires el brazo: toques suaves
-            if (m_Enganchado != null && m_Enganchado.EsperandoBrazo)
+            else if (m_Enganchado != null && m_Enganchado.EsperandoBrazo)
             {
                 m_TVibrarEstira -= Time.unscaledDeltaTime;
                 if (m_TVibrarEstira <= 0f) { m_TVibrarEstira = 0.8f; VibracionMando.Pulso(m_Mano, 0.2f, 0.05f); }
@@ -296,10 +306,10 @@ namespace PickABoo.Captura
             m_Guia.Actualizar(m_Enganchado != null && m_Cuerda != null && m_Cuerda.enabled ? m_Enganchado : null, m_PuntosCuerda);
             ActualizarParticulas(dt);
             ActualizarCombo();
-            if (m_Brillo) m_Brillo.Actualizar(m_Motor);
+            if (m_Brillo) m_Brillo.Actualizar(m_Motor * m_Fuerza);
             if (m_Sonido)
             {
-                m_Sonido.Motor = m_Motor;
+                m_Sonido.Motor = m_Motor * m_Fuerza;
                 m_Sonido.Tension = m_Enganchado != null ? Mathf.Max(m_Enganchado.Tension01, m_Enganchado.Tirando ? 0.5f * (1f - m_Enganchado.ProgresoContra) : 0f) : 0f;
             }
         }
@@ -318,6 +328,21 @@ namespace PickABoo.Captura
             Alcance = Vector3.Dot(arma, haciaFantasma.normalized);
             if (BrazoRecogido) BrazoRecogido = Alcance < alcanceMinimo + 0.08f;
             else BrazoRecogido = Alcance < alcanceMinimo;
+        }
+
+        /// <summary>El fantasma se enoja y empieza a jalarte.</summary>
+        public void EmpiezaBerrinche(FantasmaCapturable f)
+        {
+            VibracionMando.Pulso(m_Mano, 0.8f, 0.15f);
+            m_TVibrarEstira = 0.35f;
+            ImpulsoCuerda(Vector3.up, 2f);
+        }
+
+        /// <summary>Estiraste el brazo: el arma recupera la fuerza.</summary>
+        public void FinBerrinche(FantasmaCapturable f)
+        {
+            VibracionMando.Pulso(m_Mano, 0.5f, 0.05f);
+            m_DestelloCuerda = 1f;
         }
 
         /// <summary>Tiró antes de tiempo o hacia otro lado: dos toques flojitos y rápidos (distintos del aviso).</summary>
@@ -528,13 +553,15 @@ namespace PickABoo.Captura
             if (f.Avisando) c = Color.Lerp(c, Color.white, 0.5f + 0.5f * Mathf.Sin(Time.time * 40f));
             c = Color.Lerp(c, Color.white, m_DestelloCuerda);
             c.a *= Mathf.Lerp(0.5f, 1f, m_Motor);
+            if (f.Enojado) c = Color.Lerp(c, new Color(1f, 0.35f, 0.2f, c.a), 0.5f);
+            c.a *= m_Fuerza;   // parpadea al perder fuerza
             m_Cuerda.startColor = c;
             m_Cuerda.endColor = c * new Color(1f, 1f, 1f, 0.6f);
             m_Cuerda.widthMultiplier = Mathf.Lerp(1f, 0.55f, f.Tension01);   // más fina cuanto más tensa
             if (m_Nucleo)
             {
                 Color n = Color.Lerp(new Color(1f, 1f, 1f, 1f), Color.white * 1.3f, m_DestelloCuerda);
-                n.a = Mathf.Lerp(0.35f, 0.6f, m_Motor);
+                n.a = Mathf.Lerp(0.35f, 0.6f, m_Motor) * m_Fuerza;
                 m_Nucleo.startColor = m_Nucleo.endColor = n;
                 m_Nucleo.widthMultiplier = Mathf.Lerp(1f, 0.7f, f.Tension01) * (1f + 0.3f * m_DestelloCuerda);
             }
@@ -555,9 +582,10 @@ namespace PickABoo.Captura
             dt = Mathf.Min(dt, 1f / 30f);
 
             // tensa = recta; en calma o tras ganar un tirón, floja (cuelga y rebota)
-            float tensa = Mathf.Max(f.Tension01, f.Tirando ? 0.8f * (1f - f.ProgresoContra) : 0f);
+            float tensa = f.Enojado ? 1f : Mathf.Max(f.Tension01, f.Tirando ? 0.8f * (1f - f.ProgresoContra) : 0f);
             m_HolguraExtra = Mathf.MoveTowards(m_HolguraExtra, 0f, dt * 0.9f);
-            if (f.EsperandoBrazo) m_HolguraExtra = Mathf.Max(m_HolguraExtra, 0.05f);   // floja: no hay tensión hasta que estiras
+            if (f.Enojado) m_HolguraExtra = 0f;
+            else if (f.EsperandoBrazo) m_HolguraExtra = Mathf.Max(m_HolguraExtra, 0.05f);   // floja: no hay tensión hasta que estiras
             float holgura = Mathf.Lerp(1.015f, 1.0f, tensa) + m_HolguraExtra;
             float segmento = Vector3.Distance(a, b) * holgura / (n - 1);
             Vector3 gravedad = Vector3.down * 1.2f * (1f - tensa);

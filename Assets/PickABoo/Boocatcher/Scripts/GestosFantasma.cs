@@ -52,6 +52,7 @@ namespace PickABoo.Captura
         static readonly float[] k_Mareado   = { 1f, 1f, 0f, 0f, 0f, 0.9f, 1.2f, 0f, 0f };
         static readonly float[] k_Agotado   = { 0.45f, 1f, -18f, -0.02f, 0f, 0.85f, 1.5f, 0f, 0f };
         static readonly float[] k_Panico    = { 1.5f, 1.3f, -24f, 0.16f, 0f, 0.7f, 2.3f, 0f, 0.8f };
+        static readonly float[] k_Enojado   = { 0.45f, 1.05f, 34f, -0.1f, 0f, 1.4f, 0.5f, 0f, 0.9f };
         static readonly float[] k_Guino     = { 1f, 1f, 0f, 0f, 0.1f, 1.4f, 1f, 1f, 0f };
         // multiplican (1 = neutro) o suman (0 = neutro), para aplicar la intensidad
         static readonly bool[] k_Multiplica = { true, true, false, false, false, true, true, false, false };
@@ -342,6 +343,7 @@ namespace PickABoo.Captura
             if (e == FantasmaCapturable.Estado.Escapado) return k_Guino;
             if (e == FantasmaCapturable.Estado.Capturado) return k_Panico;
             if (e == FantasmaCapturable.Estado.Libre) return k_Tranquilo;
+            if (m_F.Enojado) return k_Enojado;
             if (m_F.Mareado) return k_Mareado;
             if (m_F.Tirando) return k_Esfuerzo;
             if (m_F.Avisando) return k_Malicioso;
@@ -433,7 +435,7 @@ namespace PickABoo.Captura
             var estado = m_F.EstadoActual;
             if (m_F.Mareado)
                 objetivo = new Vector2(Mathf.Cos(t * 9f), Mathf.Sin(t * 9f)) * 0.9f;
-            else if (estado == FantasmaCapturable.Estado.Libre || (estado == FantasmaCapturable.Estado.Atrapado && !m_F.Tirando && !m_F.Avisando))
+            else if (estado == FantasmaCapturable.Estado.Libre || (estado == FantasmaCapturable.Estado.Atrapado && !m_F.Tirando && !m_F.Avisando && !m_F.Enojado))
             {
                 m_ProxVistazo -= dt;
                 if (m_ProxVistazo <= 0f)
