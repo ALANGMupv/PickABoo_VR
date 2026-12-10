@@ -34,6 +34,11 @@ namespace PickABoo.Captura
         Vector3 m_PosAnterior, m_Vel;
         Vector3 m_Inclinacion, m_VelInclinacion;   // eje*ángulo, con muelle
         bool m_TirandoAntes, m_AvisandoAntes, m_EnojadoAntes;
+        float m_CargaAntes;
+        // pose del beso: balanceo, echarse atrás, subir, vibrar y latigazo al escupir
+        Quaternion m_RotCarga = Quaternion.identity;
+        float m_SubeCarga, m_PesoCarga, m_TLatigazo = 99f, m_CargaMax;
+        Vector3 m_HaciaTi = Vector3.forward;
 
         // ---------------------------------------------------------------- API (la llama el fantasma)
 
@@ -82,12 +87,17 @@ namespace PickABoo.Captura
             m_AvisandoAntes = m_F.Avisando;
             if (m_F.Enojado && !m_EnojadoAntes) Impulso(4f);   // se hincha de rabia
             m_EnojadoAntes = m_F.Enojado;
+            float carga = m_F.CargandoAtaque;
+            if (carga <= 0f && m_CargaAntes > 0.85f) { Impulso(7f); m_TLatigazo = 0f; }   // ¡escupe! sale estirado
+            m_CargaAntes = carga;
+            PoseCarga(carga, dt, t);
 
             // forma objetivo según lo que está haciendo
             float objetivo = 0.035f * Mathf.Sin(t * 2.4f);   // respira
             var estado = m_F.EstadoActual;
             if (estado == FantasmaCapturable.Estado.Escapado) objetivo = 0.5f;
             else if (estado == FantasmaCapturable.Estado.Capturado) objetivo = 0.25f;
+            else if (carga > 0f) objetivo = Mathf.Lerp(0.12f, -0.3f, carga) + 0.04f * carga * Mathf.Sin(t * 35f);   // coge aire, se agacha
             else if (m_F.Enojado) objetivo = 0.18f + 0.05f * Mathf.Sin(t * 28f);   // inflado, temblando de rabia
             else if (m_F.Avisando)
             {
@@ -134,7 +144,49 @@ namespace PickABoo.Captura
             var padre = m_Pivote.parent;
             float a = m_Inclinacion.magnitude;
             Quaternion inc = a > 0.01f ? Quaternion.AngleAxis(a, m_Inclinacion / a) : Quaternion.identity;
-            m_Pivote.rotation = inc * padre.rotation;
+            m_Pivote.rotation = m_RotCarga * inc * padre.rotation;
+            m_Pivote.localPosition = padre.InverseTransformVector(Vector3.up * m_SubeCarga);
+        }
+
+        /// <summary>
+        /// Carga del beso: 0-40 % se balancea de lado a lado poniendo morritos; 40-80 % se echa hacia atrás,
+        /// sube y se hincha cogiendo aire; 80-100 % vibra, a punto de reventar; al escupir, latigazo hacia ti.
+        /// </summary>
+        void PoseCarga(float carga, float dt, float t)
+        {
+            var cam = Camera.main ? Camera.main.transform : null;
+            if (cam != null)
+            {
+                Vector3 h = cam.position - transform.position; h.y = 0f;
+                if (h.sqrMagnitude > 0.0001f) m_HaciaTi = h.normalized;
+            }
+            Vector3 lado = Vector3.Cross(Vector3.up, m_HaciaTi);   // girar en + sobre este eje = inclinarse hacia ti
+
+            m_PesoCarga = Mathf.MoveTowards(m_PesoCarga, carga > 0f ? 1f : 0f, dt * (carga > 0f ? 4f : 3f));
+            if (carga > 0f) m_CargaMax = carga; else if (m_PesoCarga <= 0f) m_CargaMax = 0f;
+            float k = carga > 0f ? carga : m_CargaMax;
+
+            float balanceo = 0f, atras = 0f, vibra = 0f, sube = 0f;
+            if (k < 0.4f) balanceo = 14f * (k / 0.4f) * Mathf.Sin(t * 9f);
+            else
+            {
+                float c = Mathf.Clamp01((k - 0.4f) / 0.4f);
+                float e = c * c * (3f - 2f * c);
+                balanceo = 14f * (1f - e) * Mathf.Sin(t * 9f);
+                atras = 18f * e;
+                sube = 0.08f * e;
+                if (k > 0.8f) vibra = 4.5f * (k - 0.8f) / 0.2f;
+            }
+            atras *= m_PesoCarga; balanceo *= m_PesoCarga; sube *= m_PesoCarga;
+
+            // latigazo hacia delante al escupir (oscila y se calma)
+            m_TLatigazo += dt;
+            float latigazo = m_TLatigazo < 1.2f ? 26f * Mathf.Exp(-5f * m_TLatigazo) * Mathf.Cos(13f * m_TLatigazo) : 0f;
+
+            Quaternion q = Quaternion.AngleAxis(latigazo - atras, lado) * Quaternion.AngleAxis(balanceo, m_HaciaTi);
+            if (vibra > 0f) q = Quaternion.Euler(Random.Range(-vibra, vibra), Random.Range(-vibra, vibra), Random.Range(-vibra, vibra)) * q;
+            m_RotCarga = q;
+            m_SubeCarga = sube;
         }
     }
 }

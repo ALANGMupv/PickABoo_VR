@@ -14,6 +14,10 @@ namespace PickABoo.Captura
         public string nombre = "Súbdito";
         [Tooltip("Color con el que se tiñe el modelo (blanco = sin teñir)")]
         public Color color = Color.white;
+        [Tooltip("0 = solo multiplica el color del modelo (tinte suave); 1 = lo pinta del todo de 'color' (provisional hasta tener su modelo)")]
+        [Range(0, 1)] public float fuerzaColor = 0f;
+        [Tooltip("Brillo propio del color (que se vea rosa aunque la sala esté oscura)")]
+        [Range(0, 1)] public float brilloColor = 0f;
         [Tooltip("Altura del fantasma en metros")]
         public float altura = 0.7f;
 
@@ -85,18 +89,16 @@ namespace PickABoo.Captura
         [Range(0, 1)] public float probabilidadAmago = 0.35f;
         [Tooltip("Amagos: resistencia (0-1) que recupera si tiras en un amago")]
         [Range(0, 1)] public float castigoAmago = 0.06f;
-        [Tooltip("Copias: cuántas copias saca en la fase 2 y en la fase 3")]
+        [Tooltip("Copias: cuántas copias saca en la fase 2 (vasos) y en la fase 3 (carrusel)")]
         public int[] copiasPorDivision = { 2, 3 };
-        [Tooltip("Copias: grados por segundo que gira el carrusel en la fase 2 y en la fase 3")]
-        public float[] velocidadCarrusel = { 35f, 25f };
-        [Tooltip("Copias: segundos que giran en carrusel antes de ponerse en fila para barajarse")]
-        public float duracionCarrusel = 4f;
+        [Tooltip("Copias: grados por segundo que gira el carrusel (fase 3)")]
+        public float velocidadCarrusel = 30f;
         [Tooltip("Copias: cada cuántos segundos se abren un momento las flores en el carrusel (pista)")]
         public float parpadeoFlores = 1.5f;
-        [Tooltip("Copias: intercambios al barajarse en la fase 2 y en la fase 3")]
-        public int[] cambiosPorDivision = { 5, 7 };
-        [Tooltip("Copias: segundos de cada intercambio en la fase 2 y en la fase 3 (más bajo = más difícil seguirla)")]
-        public float[] duracionCambio = { 0.5f, 0.38f };
+        [Tooltip("Copias: intercambios al barajarse los vasos (fase 2)")]
+        public int cambiosVasos = 5;
+        [Tooltip("Copias: segundos de cada intercambio de los vasos (más bajo = más difícil seguirla)")]
+        public float duracionCambio = 0.5f;
 
         [Header("Pelea de jefe")]
         [Tooltip("Fase 2 por debajo del primero, fase 3 por debajo del segundo (resistencia 0-1)")]
@@ -104,9 +106,13 @@ namespace PickABoo.Captura
         [Tooltip("Tirones (ganados o perdidos) seguidos antes de que se suelte para hacer su truco")]
         public int tironesPorRonda = 2;
         [Tooltip("Segundos entre ataques en cada fase (1, 2 y 3)")]
-        public float[] cadaCuantoAtaca = { 4f, 3f, 3f };
+        public float[] cadaCuantoAtaca = { 4f, 3.5f, 3f };
         [Tooltip("Velocidad de sus proyectiles (m/s)")]
-        public float velocidadProyectil = 2f;
+        public float velocidadProyectil = 1.6f;
+        [Tooltip("Segundos que tarda en cargar cada ataque (se agacha, brilla y el corazón crece): tu tiempo para reaccionar")]
+        public float cargaAtaque = 3.5f;
+        [Tooltip("Solo ataca si está dentro de este ángulo de hacia donde miras (nada por la espalda)")]
+        public float anguloVisionAtaque = 55f;
         [Tooltip("Resistencia (0-1) que pierde si aspiras uno de sus ataques")]
         [Range(0, 1)] public float danoAtaqueAbsorbido = 0.05f;
         [Tooltip("Resistencia (0-1) que recupera si su ataque te da")]

@@ -42,9 +42,21 @@ namespace PickABoo.Captura
             m_Real.UsarLimitesJefe = true;
         }
 
-        protected virtual void Start() => StartCoroutine(Entrada());
+        /// <summary>Música y golpes de sonido de la pelea (se crea al empezar).</summary>
+        protected SonidoJefe Musica { get; private set; }
 
-        protected virtual void OnDestroy() => AmbienteJefe.Restaurar();
+        protected virtual void Start()
+        {
+            Musica = SonidoJefe.Crear("MusicaJefe_" + name);
+            StartCoroutine(Entrada());
+        }
+
+        protected virtual void OnDestroy()
+        {
+            AmbienteJefe.Restaurar();
+            // deja terminar la fanfarria antes de quitarla
+            if (Musica) { Musica.modo = SonidoJefe.Modo.Silencio; Destroy(Musica.gameObject, 3f); }
+        }
 
         // ---------------------------------------------------------------- entrada
 
@@ -89,7 +101,7 @@ namespace PickABoo.Captura
             {
                 float k = Mathf.SmoothStep(0f, 1f, t / vuelta);
                 m_Real.MoverA(PosAlrededor(Mathf.Lerp(desde, 0f, k), Perfil.radioPelea, 0.1f * Mathf.Sin(k * Mathf.PI), frente), false);
-                if (!atacado && k > 0.55f) { atacado = true; Atacar(m_Real.transform, true); }
+                if (!atacado && k > 0.55f) atacado = Atacar(m_Real.transform, true);
                 yield return null;
             }
             m_Real.Intocable = false;
@@ -142,17 +154,34 @@ namespace PickABoo.Captura
             m_Saltando = false;
             if (atacarAlLlegar)
             {
+                // el beso espera a que la mires (como mucho 4 s)
                 yield return new WaitForSeconds(0.35f);
-                if (m_Real != null && m_Real.EstadoActual == FantasmaCapturable.Estado.Libre) Atacar(m_Real.transform, true);
+                for (float t = 0f; t < 4f; t += Time.deltaTime)
+                {
+                    if (m_Real == null || m_Real.EstadoActual != FantasmaCapturable.Estado.Libre || m_Saltando) break;
+                    if (Atacar(m_Real.transform, true)) break;
+                    yield return null;
+                }
             }
         }
 
-        /// <summary>Lanza un ataque desde 'desde' (el jefe o una de sus copias). De uno en uno: si ya hay otro en el aire, no.</summary>
+        /// <summary>
+        /// Lanza un ataque desde 'desde' (el jefe o una de sus copias). Justo: de uno en uno y solo si lo estás viendo
+        /// (nada por la espalda). Devuelve si lo ha lanzado.
+        /// </summary>
         public bool Atacar(Transform desde, bool corazon)
         {
-            if (desde == null || Perfil == null || ProyectilFantasma.EnVuelo > 0) return false;
+            if (desde == null || Perfil == null || ProyectilFantasma.EnVuelo > 0 || !ALaVista(desde.position)) return false;
             ProyectilFantasma.Lanzar(this, desde, ColorJefe, corazon, Perfil.velocidadProyectil);
             return true;
+        }
+
+        /// <summary>El punto está dentro del ángulo de visión del jugador.</summary>
+        public bool ALaVista(Vector3 punto)
+        {
+            var cam = Camara;
+            if (cam == null) return true;
+            return Vector3.Angle(cam.forward, punto - cam.position) <= (Perfil != null ? Perfil.anguloVisionAtaque : 55f);
         }
 
         /// <summary>Un ataque te ha dado: mancha, golpe en la mano, se suelta la cuerda y el jefe se cura.</summary>
@@ -165,8 +194,8 @@ namespace PickABoo.Captura
             m_Real.Curar(Perfil.curaAlGolpear);
         }
 
-        /// <summary>Aspiraste uno de sus ataques: le duele.</summary>
-        public virtual void AtaqueAbsorbido()
+        /// <summary>Aspiraste uno de sus ataques (enCarga = antes de que lo escupiera): le duele.</summary>
+        public virtual void AtaqueAbsorbido(FantasmaCapturable origen, bool enCarga)
         {
             if (m_Real != null) m_Real.Danar(Perfil.danoAtaqueAbsorbido);
         }

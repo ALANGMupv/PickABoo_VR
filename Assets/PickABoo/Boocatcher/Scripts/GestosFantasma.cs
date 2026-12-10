@@ -162,6 +162,25 @@ namespace PickABoo.Captura
             return lista.ToArray();
         }
 
+        static readonly string[] k_OjosDef = { "polySurface12", "polySurface13" };
+        static readonly string[] k_CejasDef = { "polySurface9", "polySurface10" };
+        static readonly string[] k_BocaDef = { "polySurface14" };
+
+        /// <summary>El renderer es un ojo, una ceja o la boca (no se tiñe). g puede ser null: usa los nombres por defecto.</summary>
+        public static bool EsParteDeLaCara(Renderer r, GestosFantasma g)
+        {
+            if (r == null) return false;
+            return Contiene(g != null ? g.ojos : k_OjosDef, r.name) || Contiene(g != null ? g.cejas : k_CejasDef, r.name)
+                || Contiene(g != null ? g.boca : k_BocaDef, r.name);
+        }
+
+        static bool Contiene(string[] nombres, string nombre)
+        {
+            if (nombres == null) return false;
+            foreach (var n in nombres) if (n == nombre) return true;
+            return false;
+        }
+
         static bool EsPieza(Renderer r, Renderer[] lista)
         {
             foreach (var x in lista) if (x == r) return true;
@@ -344,6 +363,7 @@ namespace PickABoo.Captura
             if (e == FantasmaCapturable.Estado.Capturado) return k_Panico;
             if (e == FantasmaCapturable.Estado.Libre) return k_Tranquilo;
             if (m_F.Enojado) return k_Enojado;
+            if (m_F.CargandoAtaque > 0f) return m_F.CargandoAtaque > 0.8f ? k_Sorpresa : k_Malicioso;   // va a escupir
             if (m_F.Mareado || m_F.Aturdido) return k_Mareado;
             if (m_F.Tirando) return k_Esfuerzo;
             if (m_F.Avisando) return k_Malicioso;

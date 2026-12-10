@@ -91,6 +91,8 @@ namespace PickABoo.Captura
         public bool Intocable { get; set; }
         /// <summary>Invisible (jefe teletransportándose): escala casi 0.</summary>
         public bool Oculto { get; set; }
+        /// <summary>Cargando un ataque (0-1): se agacha, brilla y abre la boca. Lo pone el proyectil.</summary>
+        public float CargandoAtaque { get; set; }
         /// <summary>Aturdido por el jefe (estrellas): se queda quieto.</summary>
         public bool Aturdido { get; set; }
         /// <summary>En pelea de jefe usa los límites de toda la sala (puede ponerse a tu lado o detrás).</summary>
@@ -179,6 +181,11 @@ namespace PickABoo.Captura
         static readonly Color k_GlowEpico = new Color(2f, 0.6f, 1.6f);
         static readonly Color k_GlowEnojo = new Color(2f, 0.45f, 0.2f);    // berrinche
         static readonly Color k_GlowBlanco = new Color(1.3f, 1.4f, 1.5f);   // reposo, agotado y al tragárselo
+        // glow "blanco" de este fantasma: si está pintado (Booboo rosa), un tono clarito de su color
+        Color GlowBase => perfil != null && perfil.fuerzaColor > 0f
+            ? new Color(1.7f, 0.85f, 1.35f)   // rosa brillante (TODO: derivarlo del color si se pintan más fantasmas)
+            : k_GlowBlanco;
+        float GlowReposo => glowReposo * (perfil != null && perfil.fuerzaColor > 0f ? 1.6f : 1f);
 
         void OnEnable() => Activos.Add(this);
         void OnDisable() => Activos.Remove(this);
@@ -256,10 +263,10 @@ namespace PickABoo.Captura
             float k = m_GlowT / m_GlowDur;
             float destello = k >= 1f ? 0f : m_GlowPico * (k < 0.12f ? k / 0.12f : Mathf.Pow(1f - (k - 0.12f) / 0.88f, 2f));
             // borde blanco siempre; agotado respira un poco más
-            float reposo = glowReposo * (EnRemate ? 1.4f + 0.4f * Mathf.Sin(m_GlowTiempo * 4f) : 1f);
+            float reposo = GlowReposo * (EnRemate ? 1.4f + 0.4f * Mathf.Sin(m_GlowTiempo * 4f) : 1f);
             float flash = Mathf.Clamp01(Mathf.Max(destello, extra));     // 0 = reposo, 1 = destello del todo
             float nivel = Mathf.Max(reposo, destello) + extra;
-            Color color = Color.Lerp(k_GlowBlanco, extra > 0f && m_GlowT > m_GlowDur ? k_GlowBlanco : m_GlowColor, Mathf.Clamp01(destello * 1.5f));
+            Color color = Color.Lerp(GlowBase, extra > 0f && m_GlowT > m_GlowDur ? GlowBase : m_GlowColor, Mathf.Clamp01(destello * 1.5f));
 
             bool visible = nivel > 0.01f;
             if (visible != m_GlowVisible)
@@ -320,14 +327,30 @@ namespace PickABoo.Captura
         {
             if (c == Color.white) return;
             var mpb = new MaterialPropertyBlock();
+            var gestos = GetComponent<GestosFantasma>();
             foreach (var r in GetComponentsInChildren<Renderer>())
             {
+                // la cara (ojos, cejas, boca con sus dientes) se queda con sus colores
+                if (perfil.fuerzaColor > 0f && (GestosFantasma.EsParteDeLaCara(r, gestos) || r.name.StartsWith("Glow_"))) continue;
                 for (int i = 0; i < r.sharedMaterials.Length; i++)
                 {
                     var m = r.sharedMaterials[i];
                     if (m == null || !m.HasProperty("_BaseColor")) continue;
                     r.GetPropertyBlock(mpb, i);
-                    mpb.SetColor("_BaseColor", m.GetColor("_BaseColor") * c);
+                    Color orig = m.GetColor("_BaseColor");
+                    Color tinte = orig * c;
+                    // pintado fuerte: las partes claras (el cuerpo) se pintan del todo; las oscuras (ojos, boca) se quedan
+                    if (perfil.fuerzaColor > 0f && orig.grayscale > 0.35f)
+                    {
+                        tinte = Color.Lerp(tinte, c, perfil.fuerzaColor);
+                        tinte.a = orig.a;
+                        if (perfil.brilloColor > 0f && m.HasProperty("_EmissionColor"))
+                        {
+                            r.materials[i].EnableKeyword("_EMISSION");   // instancia propia: solo este fantasma brilla
+                            mpb.SetColor("_EmissionColor", c * perfil.brilloColor);
+                        }
+                    }
+                    mpb.SetColor("_BaseColor", tinte);
                     r.SetPropertyBlock(mpb, i);
                 }
             }
@@ -375,13 +398,14 @@ namespace PickABoo.Captura
                     if (EsJefe) SoltarCuerda(); else StartCoroutine(Escapar(false));
                     return;
                 }
-                Resistencia01 = Mathf.Min(1f, Resistencia01 + perfil.recuperacionPorSegundo * dt);
+                // los jefes no se curan solos (solo si te dan, si fallas de copia o si pierdes un tirón)
+                if (!EsJefe && !EsCopia) Resistencia01 = Mathf.Min(1f, Resistencia01 + perfil.recuperacionPorSegundo * dt);
             }
             else
             {
                 m_SinAtacar += dt;
                 if (m_SinAtacar > perfil.tiempoAburrido) { StartCoroutine(Escapar(false)); return; }
-                Resistencia01 = Mathf.Min(1f, Resistencia01 + perfil.recuperacionPorSegundo * dt);
+                if (!EsJefe && !EsCopia) Resistencia01 = Mathf.Min(1f, Resistencia01 + perfil.recuperacionPorSegundo * dt);
             }
 
             if (EstadoActual == Estado.Atrapado)
@@ -410,10 +434,12 @@ namespace PickABoo.Captura
             if (m_Boquilla == null) return;
             if (EsCopia)
             {
+                // pillada cargando un ataque: revienta al momento y sin castigo (premio por leerla)
+                if (CargandoAtaque > 0f) { Revelar(false); return; }
                 // hace como que pelea un momento y se descubre
                 Tension01 = Mathf.MoveTowards(Tension01, 0.4f, dt);
                 m_TRevelar += dt;
-                if (m_TRevelar >= 0.6f) Revelar();
+                if (m_TRevelar >= 0.6f) Revelar(true);
                 return;
             }
             m_TFase += dt;
@@ -638,7 +664,7 @@ namespace PickABoo.Captura
             m_Boquilla = null;
             m_Arrastre = 0f;
             EsAmago = false;
-            Destello(k_GlowBlanco, 1.2f, 0.5f);
+            Destello(GlowBase, 1.2f, 0.5f);
             if (m_Anim) { m_Anim.Golpe(-0.4f); m_Anim.Impulso(6f); }
             if (m_Voz) m_Voz.Risa();
         }
@@ -694,7 +720,7 @@ namespace PickABoo.Captura
         public void Pop()
         {
             if (m_Anim) m_Anim.Reaparecer();
-            Destello(k_GlowBlanco, 1f, 0.4f);
+            Destello(GlowBase, 1f, 0.4f);
         }
 
         /// <summary>Mientras dura la pelea de jefe no se aburre ni se va.</summary>
@@ -710,13 +736,13 @@ namespace PickABoo.Captura
         }
 
         /// <summary>La copia enganchada se descubre: flor azul, risa y aviso al jefe.</summary>
-        void Revelar()
+        void Revelar(bool castigo)
         {
             if (Flor) Flor.Abrir(true);
             if (m_Voz) m_Voz.Risa();
             if (m_Gestos) m_Gestos.Burla();
             m_Captor?.CopiaFalsa(this);
-            m_Jefe?.CopiaRevelada(this);
+            m_Jefe?.CopiaRevelada(this, castigo);
             Desvanecer();
         }
 
@@ -732,7 +758,7 @@ namespace PickABoo.Captura
 
         IEnumerator Puf()
         {
-            Destello(k_GlowBlanco, 1.5f, 0.3f);
+            Destello(GlowBase, 1.5f, 0.3f);
             if (m_Gestos) m_Gestos.Burla();
             yield return new WaitForSecondsRealtime(0.15f);   // que se vea la flor azul
             for (float t = 0; t < 0.3f; t += Time.unscaledDeltaTime)
@@ -763,7 +789,7 @@ namespace PickABoo.Captura
             CambiarFase(FaseTiron.Calma);
             m_ProximoTiron = Random.Range(0.5f, 0.7f);
             m_TRecogido = 0f;
-            Destello(k_GlowBlanco, 0.6f, 0.3f);
+            Destello(GlowBase, 0.6f, 0.3f);
             m_Captor?.FinBerrinche(this);
         }
 
@@ -776,7 +802,7 @@ namespace PickABoo.Captura
             Tension01 = 0f;
             bool remate = TironDeRemate;
             m_Captor?.TironGanado(this, perfecto, remate);
-            if (remate) Destello(k_GlowBlanco, 1.4f, 0.6f);
+            if (remate) Destello(GlowBase, 1.4f, 0.6f);
             else if (TironEpico) Destello(k_GlowEpico, 1.4f, 0.6f);
             else if (perfecto) Destello(k_GlowPerfecto, 1f + 0.1f * Mathf.Min(Combo, 5), 0.5f);
             else Destello(k_GlowBien, 0.75f, 0.35f);

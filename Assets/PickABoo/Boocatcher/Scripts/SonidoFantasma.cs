@@ -37,6 +37,24 @@ namespace PickABoo.Captura
         volatile int m_Cargas;
         int m_CargasVistas;
 
+        /// <summary>Zumbido de aire que sube y baja (al cruzarse con otro en los vasos).</summary>
+        public void Silbido() { m_TipoRuidoPedido = 0; m_Ruidos++; }
+        /// <summary>"¡Puf!" de humo (al aparecer una copia).</summary>
+        public void Puf() { m_TipoRuidoPedido = 1; m_Ruidos++; }
+        /// <summary>"¡Ptú!": escupe el ataque.</summary>
+        public void Escupir() { m_TipoRuidoPedido = 2; m_Ruidos++; }
+        /// <summary>Pitido que sube durante 'segundos': el ataque está a punto de salir.</summary>
+        public void Pitido(float segundos) { m_DurPitidoPedida = segundos; m_Pitidos++; }
+        volatile int m_Ruidos, m_TipoRuidoPedido, m_Pitidos;
+        volatile float m_DurPitidoPedida;
+        int m_RuidosVistos, m_PitidosVistos;
+        // ruido (silbido / puf / ptú): ruido filtrado con un filtro de estado variable
+        int m_RuN = -1, m_RuLargo, m_RuTipo;
+        float m_SvfBajo, m_SvfBanda;
+        // pitido
+        int m_PiN = -1, m_PiLargo;
+        float m_PiFase;
+
         volatile int m_Grunidos, m_Risas;
         int m_GrunidosVistos, m_RisasVistas, m_JesPendientes, m_Pausa;
         float m_Aspereza, m_FaseAspera, m_FrecJe;
@@ -94,7 +112,21 @@ namespace PickABoo.Captura
                 m_FrecJe = 640f * m_Tono * variar;
                 m_Pausa = 0;
             }
-            if (m_N < 0 && m_JesPendientes <= 0) { for (int i = 0; i < data.Length; i++) data[i] = 0f; return; }
+            int ru = m_Ruidos, pi = m_Pitidos;
+            if (ru != m_RuidosVistos)
+            {
+                m_RuidosVistos = ru;
+                m_RuTipo = m_TipoRuidoPedido;
+                m_RuLargo = (int)((m_RuTipo == 0 ? 0.55f : m_RuTipo == 1 ? 0.4f : 0.16f) * m_Fs);
+                m_RuN = 0;
+            }
+            if (pi != m_PitidosVistos)
+            {
+                m_PitidosVistos = pi;
+                m_PiLargo = Mathf.Max(1, (int)(Mathf.Max(0.1f, m_DurPitidoPedida) * m_Fs));
+                m_PiN = 0;
+            }
+            if (m_N < 0 && m_JesPendientes <= 0 && m_RuN < 0 && m_PiN < 0) { for (int i = 0; i < data.Length; i++) data[i] = 0f; return; }
 
             const float dosPi = Mathf.PI * 2f;
             for (int i = 0; i < data.Length; i += canales)
@@ -133,7 +165,33 @@ namespace PickABoo.Captura
                     if (++m_N >= m_Largo) { m_N = -1; m_Aspereza = 0f; }
                 }
                 m_Lp += 0.18f * (s - m_Lp);          // suaviza lo más chillón
-                float o = m_Lp * volumen;
+                float extra = 0f;
+                if (m_RuN >= 0)
+                {
+                    float k = m_RuN / (float)m_RuLargo;
+                    float ruido = (float)m_Rnd.NextDouble() * 2f - 1f;
+                    float fc, qf, env, amp;
+                    if (m_RuTipo == 0) { fc = 350f + 2400f * Mathf.Sin(k * Mathf.PI); qf = 0.35f; env = Mathf.Sin(k * Mathf.PI); amp = 1.1f; }      // fiuuuu
+                    else if (m_RuTipo == 1) { fc = 900f * (1f - 0.7f * k); qf = 1f; env = Mathf.Min(1f, k / 0.03f) * (1f - k) * (1f - k); amp = 1.6f; } // puf
+                    else { fc = 1800f; qf = 0.6f; env = Mathf.Min(1f, k / 0.02f) * (1f - k); amp = 1.3f; }                                            // ptú
+                    float fsv = 2f * Mathf.Sin(Mathf.PI * Mathf.Min(fc, m_Fs * 0.2f) / m_Fs);
+                    m_SvfBajo += fsv * m_SvfBanda;
+                    float alto = ruido - m_SvfBajo - qf * m_SvfBanda;
+                    m_SvfBanda += fsv * alto;
+                    extra += (m_RuTipo == 1 ? m_SvfBajo : m_SvfBanda) * env * amp;
+                    if (m_RuTipo == 2) extra += Mathf.Sin(dosPi * 140f * m_RuN / m_Fs) * env * 0.8f;   // golpe grave del escupitajo
+                    if (++m_RuN >= m_RuLargo) { m_RuN = -1; m_SvfBajo = m_SvfBanda = 0f; }
+                }
+                if (m_PiN >= 0)
+                {
+                    float k = m_PiN / (float)m_PiLargo;
+                    float f = Mathf.Lerp(900f, 2000f, k * k) * m_Tono;
+                    m_PiFase += f / m_Fs; if (m_PiFase > 1f) m_PiFase -= 1f;
+                    float trino = 0.6f + 0.4f * Mathf.Sin(dosPi * 18f * m_PiN / m_Fs);
+                    extra += Mathf.Sin(dosPi * m_PiFase) * 0.35f * trino * Mathf.Min(1f, k / 0.05f);
+                    if (++m_PiN >= m_PiLargo) m_PiN = -1;
+                }
+                float o = (m_Lp + extra) * volumen;
                 o = o / (1f + Mathf.Abs(o));
                 for (int ch = 0; ch < canales; ch++) data[i + ch] = o;
             }

@@ -56,6 +56,10 @@ namespace PickABoo.Captura
         public Transform cono;                  // malla del cono: punta en el origen, base en z=1 con radio 1
         public Renderer conoRenderer;
         [ColorUsage(true, true)] public Color colorCono = new Color(0.75f, 0.95f, 1f, 0.12f);
+        [Tooltip("Enseña la zona de succión como un torbellino de anillos en espiral (en vez del cono) y una mira sobre lo que vas a aspirar")]
+        public bool usarTorbellino = true;
+        [ColorUsage(true, true)] public Color colorMiraFantasma = new Color(0.5f, 1f, 0.95f, 1f);
+        [ColorUsage(true, true)] public Color colorMiraAtaque = new Color(1f, 0.4f, 0.75f, 1f);
         public Transform barraRelleno;          // se escala en X con la resistencia del fantasma
         public float anchoBarra = 0.066f;
         public Transform deposito;              // da un salto al capturar
@@ -141,6 +145,8 @@ namespace PickABoo.Captura
         float m_HolguraExtra;
         float m_Golpecito;
         ParticleSystem m_Particulas;
+        TorbellinoSuccion m_Torbellino;
+        float m_AcumMotas;
         ParticleSystem.Particle[] m_BufferParticulas;
         float m_AcumEmision;
         SonidoMotor m_Sonido;
@@ -181,6 +187,7 @@ namespace PickABoo.Captura
             m_Brillo.colorBrillo = colorCuerda;
             m_Brillo.Iniciar();
             AjustarCono();
+            if (usarTorbellino && materialCuerda) m_Torbellino = TorbellinoSuccion.Crear(boquilla, materialCuerda, colorCuerda);
             PintarCono(0f);
             PintarBarra(1f);
         }
@@ -188,6 +195,7 @@ namespace PickABoo.Captura
         void OnDestroy()
         {
             SoltarGatillo();
+            if (m_Torbellino) Destroy(m_Torbellino.gameObject);
             if (m_MatCuerda) Destroy(m_MatCuerda);
             if (m_MatNucleo) Destroy(m_MatNucleo);
         }
@@ -312,6 +320,7 @@ namespace PickABoo.Captura
             m_Barra = m_Enganchado != null ? m_Enganchado.Resistencia01 : Mathf.MoveTowards(m_Barra, 1f, dt * 2f);
             m_Visibilidad = Mathf.Lerp(m_Visibilidad, m_Enganchado == null ? m_Motor : 0f, 1f - Mathf.Exp(-12f * dt));
             PintarCono(m_Visibilidad);
+            ActualizarMira();
             PintarBarra(m_Barra);
             ActualizarCuerda();
             if (m_Guia == null) m_Guia = new GuiaTiron(transform, materialCuerda);
@@ -467,8 +476,46 @@ namespace PickABoo.Captura
             m_HayPosAnterior = true;
         }
 
+        /// <summary>
+        /// Mira de fijado del torbellino: sobre un corazón que puedes aspirar (rosa) o, si no, sobre el fantasma
+        /// que vas a enganchar / casi en la zona (cian). Se oculta al enganchar.
+        /// </summary>
+        void ActualizarMira()
+        {
+            if (m_Torbellino == null) return;
+            if (boquilla == null || (m_Mano == null && m_Motor < 0.02f))
+            { m_Torbellino.Mira(false, Vector3.zero, 0f, Color.clear); return; }
+
+            // corazones primero: son lo urgente
+            ProyectilFantasma mejorAtaque = null;
+            float angMejor = anguloCono * 1.8f;
+            foreach (var p in ProyectilFantasma.Activos)
+            {
+                if (p == null || !p.Absorbible) continue;
+                Vector3 d = p.transform.position - boquilla.position;
+                if (d.magnitude > alcance) continue;
+                float ang = Vector3.Angle(boquilla.forward, d);
+                if (ang < angMejor) { angMejor = ang; mejorAtaque = p; }
+            }
+            if (mejorAtaque != null)
+            {
+                m_Torbellino.Mira(true, mejorAtaque.transform.position, 0.13f, colorMiraAtaque);
+                return;
+            }
+            if (m_Enganchado == null)
+            {
+                var f = Buscar(out _, anguloCono * 0.6f);
+                if (f != null)
+                {
+                    m_Torbellino.Mira(true, f.transform.position, f.transform.lossyScale.y * 0.42f, colorMiraFantasma);
+                    return;
+                }
+            }
+            m_Torbellino.Mira(false, Vector3.zero, 0f, Color.clear);
+        }
+
         /// <summary>El fantasma más centrado dentro del cono y sin nada en medio.</summary>
-        FantasmaCapturable Buscar(out float centradoMejor)
+        FantasmaCapturable Buscar(out float centradoMejor, float extra = 0f)
         {
             FantasmaCapturable mejor = null;
             float puntuacionMejor = float.MinValue;
@@ -483,9 +530,9 @@ namespace PickABoo.Captura
                 if (dist > alcance || dist < 0.01f) continue;
                 float angulo = Vector3.Angle(eje, d);
                 float margen = Mathf.Rad2Deg * Mathf.Atan2(f.transform.lossyScale.y * 0.25f, dist);
-                if (angulo > anguloCono + margen) continue;
+                if (angulo > anguloCono + margen + extra) continue;
                 if (Tapado(origen, d / dist, dist, f)) continue;
-                float centrado = 1f - Mathf.Clamp01(angulo / (anguloCono + margen));
+                float centrado = 1f - Mathf.Clamp01(angulo / (anguloCono + margen + extra));
                 float puntuacion = centrado - dist / alcance * 0.3f;
                 if (puntuacion > puntuacionMejor) { puntuacionMejor = puntuacion; mejor = f; centradoMejor = centrado; }
             }
@@ -779,6 +826,29 @@ namespace PickABoo.Captura
                 for (int i = 0; i < n; i++) EmitirEn(f.transform.position, f.transform.lossyScale.y * 0.3f, 0.3f);
             }
 
+            else if (m_Motor > 0.05f && m_Torbellino != null)
+            {
+                // motas de polvo dentro de la zona que se ven succionadas hacia la boquilla
+                m_AcumMotas += 28f * m_Motor * dt;
+                int n = (int)m_AcumMotas;
+                m_AcumMotas -= n;
+                float tan = Mathf.Tan(anguloCono * Mathf.Deg2Rad);
+                for (int i = 0; i < n; i++)
+                {
+                    float d = Random.Range(0.6f, alcance);
+                    Vector2 c = Random.insideUnitCircle * d * tan;
+                    var ep = new ParticleSystem.EmitParams
+                    {
+                        position = boquilla.position + boquilla.rotation * new Vector3(c.x, c.y, d),
+                        velocity = Vector3.zero,
+                        startSize = Random.Range(0.012f, 0.03f),
+                        startLifetime = 2.2f,
+                        applyShapeToPosition = false
+                    };
+                    m_Particulas.Emit(ep, 1);
+                }
+            }
+
             int cuantas = m_Particulas.GetParticles(m_BufferParticulas);
             if (cuantas == 0) return;
             Vector3 destino = boquilla.position;
@@ -834,6 +904,12 @@ namespace PickABoo.Captura
 
         void PintarCono(float v)
         {
+            if (m_Torbellino != null)
+            {
+                if (conoRenderer) conoRenderer.enabled = false;
+                m_Torbellino.Pintar(v, m_Motor, alcance, anguloCono);
+                return;
+            }
             if (conoRenderer == null) return;
             conoRenderer.enabled = v > 0.01f;
             if (!conoRenderer.enabled) return;

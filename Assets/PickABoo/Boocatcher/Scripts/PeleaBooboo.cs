@@ -6,16 +6,17 @@ namespace PickABoo.Captura
     /// <summary>
     /// Booboo, "la ilusionista". Tres fases según la resistencia:
     /// 1) ¿Dónde estoy?: tras unos tirones se suelta, se teletransporta a tu alrededor (su risa suena donde
-    ///    va a salir) y te lanza besos que puedes esquivar o aspirar.
-    /// 2) El carrusel: se divide y giran a tu alrededor sin parar con las flores en capullo; de vez en cuando
-    ///    se abren un instante (la real es rosa). Las copias te lanzan besos. Enganchar una copia = humo en la cara.
-    /// 3) El ataque de las copias: las copias te embisten por turnos. Si aspiras una embestida, la real se marea.
+    ///    va a salir) y, cuando la miras, carga un beso que puedes esquivar o aspirar.
+    /// 2) Los vasos (70 %): se divide en fila delante de ti, la real enseña su flor y se barajan. Al pararse eliges;
+    ///    mientras tanto alguno carga un beso (si es copia, aspírala o su beso y revienta; si es la real, engánchala).
+    /// 3) El carrusel (40 %): se divide en 4 y giran a tu alrededor sin parar con las flores en capullo que se
+    ///    abren un instante de vez en cuando. Las copias que estás viendo cargan besos. Hay que moverse.
+    /// Enganchar una copia = humo en la cara y la real recupera algo. Los ataques son de uno en uno y solo a la vista.
     /// La añade <see cref="FantasmaCapturable"/> a Booboo (perfil con truco Copias).
     /// </summary>
     public class PeleaBooboo : PeleaJefe
     {
-        enum Paso { Entrada, Libre, Enganchada, Carrusel, Formando, Barajando, Cazando }
-        enum Embestida { Nada, Carga, Vuelo }
+        enum Paso { Entrada, Libre, Enganchada, Formando, Barajando, Cazando, Carrusel }
 
         static readonly Color k_FlorReal = new Color(1f, 0.3f, 0.55f);
         static readonly Color k_FlorFalsa = new Color(0.45f, 0.8f, 1f);
@@ -33,20 +34,17 @@ namespace PickABoo.Captura
         readonly List<Vector3> m_Huecos = new List<Vector3>();
 
         Paso m_Paso = Paso.Entrada;
-        int m_FaseRonda = 1, m_FaseDivision = 2;
-        float m_TPaso, m_TSalto, m_TAtaque, m_TFlores, m_TAturdido;
+        int m_FaseRonda = 1;
+        float m_TPaso, m_TSalto, m_TAtaque, m_TFlores, m_TCastigo;
         float m_Angulo, m_Sentido = 1f;
+        bool m_FormarPendiente;
         // barajado
         int m_CambiosRestantes;
         Miembro m_A, m_B;
         Vector3 m_DesdeA, m_DesdeB;
-        float m_TCambio, m_DurCambio;
-        bool m_RebarajarPendiente, m_BesoCastigo;
-        // embestida de una copia (fase 3)
-        Embestida m_Emb;
-        FantasmaCapturable m_Embiste;
-        Vector3 m_EmbDir;
-        float m_TEmb;
+        float m_TCambio;
+        bool m_RebarajarPendiente, m_BesoCastigo, m_Revelada;
+        int m_CambiosTotales, m_CambiosHechos;
 
         protected override void OnDestroy()
         {
@@ -66,16 +64,21 @@ namespace PickABoo.Captura
         {
             if (!m_EntradaHecha || m_Real == null) return;
             if (m_Real.EstadoActual == FantasmaCapturable.Estado.Capturado || m_Real.EstadoActual == FantasmaCapturable.Estado.Escapado)
-            { QuitarCopias(true); enabled = false; return; }
+            {
+                if (Musica)
+                {
+                    if (m_Real.EstadoActual == FantasmaCapturable.Estado.Capturado) Musica.Acierto();
+                    Musica.modo = SonidoJefe.Modo.Silencio;
+                }
+                QuitarCopias(true); enabled = false; return;
+            }
+            ActualizarMusica();
 
             m_Grupo.RemoveAll(m => m.f == null || m.f.EstadoActual == FantasmaCapturable.Estado.Escapado);
             foreach (var m in m_Grupo) m.f.NoAburrirse();
             m_Real.NoAburrirse();
             float dt = Time.deltaTime;
             int fase = Fase;
-
-            // mareada tras aspirarle una embestida
-            if (m_TAturdido > 0f) { m_TAturdido -= dt; m_Real.Aturdido = m_TAturdido > 0f; }
 
             // agotada: se acabaron los trucos, a rematarla
             if (m_Real.EnRemate)
@@ -84,20 +87,18 @@ namespace PickABoo.Captura
                 return;
             }
 
-            ActualizarEmbestida(dt);
-
-            // en plena división: si engancha a la real (en el carrusel o al cazar), la ha encontrado
-            bool dividida = m_Paso == Paso.Carrusel || m_Paso == Paso.Formando || m_Paso == Paso.Barajando || m_Paso == Paso.Cazando;
+            // dividida: si engancha a la real, la ha encontrado; si ya no quedan copias, vuelve a ir por libre
+            bool dividida = m_Paso == Paso.Formando || m_Paso == Paso.Barajando || m_Paso == Paso.Cazando || m_Paso == Paso.Carrusel;
             if (dividida && m_Real.EstadoActual == FantasmaCapturable.Estado.Atrapado) { Encontrada(); return; }
-            if (dividida && !HayCopias) { Reunir(); return; }
+            if (dividida && !HayCopias && !m_FormarPendiente) { Reunir(); return; }
 
             switch (m_Paso)
             {
                 case Paso.Libre:
                     if (m_Real.EstadoActual == FantasmaCapturable.Estado.Atrapado) { m_Paso = Paso.Enganchada; m_FaseRonda = fase; break; }
-                    // suelta: se teletransporta a tu alrededor y te tira un beso
+                    // suelta: se teletransporta a tu alrededor y, cuando la miras, te tira un beso
                     m_TSalto -= dt;
-                    if (m_TSalto <= 0f && !m_Saltando && !m_Real.Aturdido)
+                    if (m_TSalto <= 0f && !m_Saltando && ProyectilFantasma.EnVuelo == 0)
                     {
                         m_TSalto = Valor(Perfil.cadaCuantoAtaca, 0, 4f) + Random.Range(0f, 1f);
                         StartCoroutine(Teletransporte(DestinoSalto(), true));
@@ -106,23 +107,26 @@ namespace PickABoo.Captura
 
                 case Paso.Enganchada:
                     if (m_Real.EstadoActual != FantasmaCapturable.Estado.Atrapado) { m_Paso = Paso.Libre; m_TSalto = 1.5f; break; }
-                    // tras unos tirones (o al cambiar de fase) se suelta y hace su truco
+                    // tras unos tirones (o al cambiar de fase) se suelta y hace el truco de su fase
                     if (m_Real.EnCalma && !m_Saltando && (m_Real.TironesDesdeEnganche >= Perfil.tironesPorRonda || fase != m_FaseRonda))
                         Romper(fase);
                     break;
 
-                case Paso.Carrusel:
-                    MoverCarrusel(dt);
-                    AtacarConUnaCopia(dt);
-                    m_TPaso -= dt;
-                    if (m_TPaso <= 0f && m_Emb == Embestida.Nada && ProyectilFantasma.EnVuelo == 0) Formar();
-                    break;
-
                 case Paso.Formando:
-                    // vuelan a la fila; la real enseña su flor un momento ("fíjate en mí") y se cierran
+                    // las copias ya existen: a la fila. La real enseña su flor un momento ("fíjate en mí") y se cierran
+                    if (m_FormarPendiente) { m_FormarPendiente = false; Formar(); break; }
                     m_TPaso += dt;
                     if (m_Real.Flor) m_Real.Flor.Abrir(m_TPaso > 0.9f && m_TPaso < 1.9f);
-                    if (m_TPaso >= 2.1f) EmpezarBarajado(Valor(Perfil.cambiosPorDivision, m_FaseDivision - 2, 5));
+                    if (!m_Revelada && m_TPaso > 0.9f)
+                    {
+                        // "¡fíjate en mí!": ta-dá, saltito y risita
+                        m_Revelada = true;
+                        if (Musica) Musica.Revelar();
+                        m_Real.Pop();
+                        m_Real.Brillar(k_FlorReal * 1.4f, 1f, 0.6f);
+                        if (m_Real.Voz) m_Real.Voz.Risa();
+                    }
+                    if (m_TPaso >= 2.1f) EmpezarBarajado(Mathf.Max(1, Perfil.cambiosVasos));
                     break;
 
                 case Paso.Barajando:
@@ -130,28 +134,12 @@ namespace PickABoo.Captura
                     break;
 
                 case Paso.Cazando:
-                    // te toca elegir; en la fase 3 las copias te embisten mientras tanto
-                    if (m_RebarajarPendiente && !m_BesoCastigo && m_Emb == Embestida.Nada && ProyectilFantasma.EnVuelo == 0)
-                    {
-                        m_RebarajarPendiente = false;
-                        EmpezarBarajado(2 + (m_FaseDivision - 2));
-                        break;
-                    }
-                    if (m_BesoCastigo)
-                    {
-                        var c = CopiaAlAzar();
-                        if (c == null || Atacar(c.transform, true)) m_BesoCastigo = false;
-                    }
-                    else if (m_FaseDivision >= 3 && !m_RebarajarPendiente)
-                    {
-                        m_TAtaque -= dt;
-                        if (m_TAtaque <= 0f && m_Emb == Embestida.Nada && ProyectilFantasma.EnVuelo == 0)
-                        {
-                            var c = CopiaAlAzar();
-                            if (c != null) EmpezarEmbestida(c);
-                            m_TAtaque = Valor(Perfil.cadaCuantoAtaca, 2, 3f) * Random.Range(0.85f, 1.2f);
-                        }
-                    }
+                    Cazar(dt);
+                    break;
+
+                case Paso.Carrusel:
+                    MoverCarrusel(dt);
+                    AtacarConUnaCopia(dt, false);
                     break;
             }
         }
@@ -165,19 +153,12 @@ namespace PickABoo.Captura
             }
         }
 
-        FantasmaCapturable CopiaAlAzar()
-        {
-            var copias = new List<FantasmaCapturable>();
-            foreach (var m in m_Grupo)
-                if (m.f != m_Real && m.f != m_Embiste && m.f.EstadoActual == FantasmaCapturable.Estado.Libre) copias.Add(m.f);
-            return copias.Count > 0 ? copias[Random.Range(0, copias.Count)] : null;
-        }
-
         /// <summary>Has enganchado a la real en plena división: campanita y las copias se van en humo.</summary>
         void Encontrada()
         {
             if (m_Real.Flor) m_Real.Flor.Abrir(true);
             m_Real.Captor?.Encontrado(m_Real);
+            if (Musica) Musica.Acierto();
             QuitarCopias(true);
             m_Real.Intocable = false;
             m_Paso = Paso.Enganchada;
@@ -214,19 +195,18 @@ namespace PickABoo.Captura
             return PosAlrededor(lado * Random.Range(60f, 160f), Perfil.radioPelea + Random.Range(-0.2f, 0.4f), Random.Range(-0.1f, 0.25f));
         }
 
-        // ---------------------------------------------------------------- 1) carrusel
+        // ---------------------------------------------------------------- dividirse
 
         void Dividir(int fase)
         {
             QuitarCopias(true);
-            m_FaseDivision = fase;
+            if (Musica) Musica.Division();
             int copias = Valor(Perfil.copiasPorDivision, fase - 2, 2);
             int total = copias + 1;
             m_Angulo = Random.Range(0f, 360f);
             m_Sentido = Random.value < 0.5f ? -1f : 1f;
             m_TFlores = 0f;
-            m_TAtaque = 1.5f;
-            m_TPaso = Perfil.duracionCarrusel;
+            m_TAtaque = 2f;
             m_Grupo.Clear();
 
             int real = Random.Range(0, total);
@@ -246,48 +226,24 @@ namespace PickABoo.Captura
                     f.prefabCopias = null;
                     f.PrepararCopia(this, m_Real.transform.position, m_Real.Resistencia01);
                     f.UsarLimitesJefe = true;
+                    var voz = go.GetComponent<SonidoFantasma>();
+                    if (voz) voz.Puf();
                 }
                 m_Grupo.Add(new Miembro { f = f, angulo = i * 360f / total, faseRadio = Random.value * 6f, faseAltura = Random.value * 6f });
             }
             if (m_Real.Flor) m_Real.Flor.Abrir(false);
-            m_Paso = Paso.Carrusel;
-        }
-
-        void MoverCarrusel(float dt)
-        {
-            float vel = Valor(Perfil.velocidadCarrusel, m_FaseDivision - 2, 30f);
-            m_Angulo += vel * m_Sentido * dt;
-            float t = Time.time;
-            Vector3 norte = Vector3.forward;   // ángulos absolutos: el carrusel no gira contigo
-            foreach (var m in m_Grupo)
+            if (fase == 2)
             {
-                var f = m.f;
-                if (f == m_Embiste || f.EstadoActual == FantasmaCapturable.Estado.Atrapado) continue;
-                if (f == m_Real && m_Real.Aturdido) continue;
-                // cada uno cambia de carril (más cerca/lejos, arriba/abajo): se cruzan entre ellos
-                float radio = Perfil.radioPelea + 0.35f * Mathf.Sin(t * 0.9f + m.faseRadio);
-                float altura = 0.18f * Mathf.Sin(t * 1.3f + m.faseAltura);
-                f.MoverA(PosAlrededor(m_Angulo + m.angulo, radio, altura, norte), false);
+                // los vasos: a la fila en cuanto las copias estén montadas (el frame siguiente)
+                m_Paso = Paso.Formando;
+                m_FormarPendiente = true;
+                m_Revelada = false;
+                m_TPaso = 0f;
             }
-            // flores en capullo; cada pocos segundos se abren un instante (pista de cuál es la real)
-            m_TFlores += dt;
-            float ciclo = Mathf.Max(0.8f, Perfil.parpadeoFlores);
-            bool abrir = Mathf.Repeat(m_TFlores, ciclo) > ciclo - 0.45f;
-            foreach (var m in m_Grupo)
-                if (m.f.Flor && m.f.EstadoActual != FantasmaCapturable.Estado.Atrapado) m.f.Flor.Abrir(abrir);
+            else m_Paso = Paso.Carrusel;
         }
 
-        /// <summary>Carrusel: de vez en cuando UNA copia te tira un beso (nunca varios a la vez).</summary>
-        void AtacarConUnaCopia(float dt)
-        {
-            m_TAtaque -= dt;
-            if (m_TAtaque > 0f) return;
-            var c = CopiaAlAzar();
-            if (c != null && Atacar(c.transform, true))
-                m_TAtaque = Valor(Perfil.cadaCuantoAtaca, m_FaseDivision - 1, 3f) * Random.Range(0.85f, 1.2f);
-        }
-
-        // ---------------------------------------------------------------- 2) los vasos
+        // ---------------------------------------------------------------- fase 2: los vasos
 
         /// <summary>Se ponen en fila delante de ti; la real enseña su flor y luego se barajan.</summary>
         void Formar()
@@ -328,7 +284,8 @@ namespace PickABoo.Captura
         {
             m_Paso = Paso.Barajando;
             m_CambiosRestantes = m_Grupo.Count >= 2 ? cambios : 0;
-            m_DurCambio = Valor(Perfil.duracionCambio, m_FaseDivision - 2, 0.45f);
+            m_CambiosTotales = Mathf.Max(1, m_CambiosRestantes);
+            m_CambiosHechos = 0;
             m_A = m_B = null;
             foreach (var m in m_Grupo)
             {
@@ -350,11 +307,22 @@ namespace PickABoo.Captura
                 m_DesdeB = m_Huecos[m_B.hueco];
                 m_TCambio = 0f;
                 m_CambiosRestantes--;
+                m_CambiosHechos++;
+                // fiuuu desde los dos que se cruzan, estela rosa y, de vez en cuando, risita de otro lado
+                if (m_A.f.Voz) m_A.f.Voz.Silbido();
+                if (m_B.f.Voz) m_B.f.Voz.Silbido();
+                Estela(m_A.f, true);
+                Estela(m_B.f, true);
+                if (m_CambiosHechos % 3 == 0)
+                {
+                    var otro = m_Grupo[Random.Range(0, m_Grupo.Count)].f;
+                    if (otro && otro.Voz) otro.Voz.Risa();
+                }
             }
             if (m_A.f == null || m_B.f == null) { m_A = m_B = null; return; }
 
             m_TCambio += dt;
-            float k = Mathf.Clamp01(m_TCambio / m_DurCambio);
+            float k = Mathf.Clamp01(m_TCambio / Mathf.Max(0.1f, Perfil.duracionCambio));
             float e = Mathf.SmoothStep(0f, 1f, k);
             // giran el uno alrededor del otro: uno pasa por delante y el otro por detrás
             Vector3 medio = (m_DesdeA + m_DesdeB) * 0.5f;
@@ -366,130 +334,180 @@ namespace PickABoo.Captura
             if (k >= 1f)
             {
                 int h = m_A.hueco; m_A.hueco = m_B.hueco; m_B.hueco = h;
+                Estela(m_A.f, false);
+                Estela(m_B.f, false);
                 m_A.f.MoverA(m_Huecos[m_A.hueco], true);
                 m_B.f.MoverA(m_Huecos[m_B.hueco], true);
                 m_A = m_B = null;
             }
         }
 
-        // ---------------------------------------------------------------- 3) la caza
-
         void EmpezarCaza()
         {
             m_Paso = Paso.Cazando;
-            m_TAtaque = 1.2f;
+            m_TAtaque = 2f;
             foreach (var m in m_Grupo)
             {
+                Estela(m.f, false);
                 m.f.Intocable = false;
                 m.f.MoverA(m_Huecos[m.hueco], false);
             }
         }
 
-        // ---------------------------------------------------------------- embestidas (fase 3)
-
-        void EmpezarEmbestida(FantasmaCapturable copia)
+        /// <summary>Te toca elegir. De vez en cuando uno de la fila (copia o real) carga un beso.</summary>
+        void Cazar(float dt)
         {
-            m_Emb = Embestida.Carga;
-            m_Embiste = copia;
-            m_TEmb = 0f;
-            copia.Intocable = true;
-            copia.Brillar(k_Rosa * 1.5f, 1.3f, 0.7f);
-            if (copia.Voz) copia.Voz.Carga();
+            // tras equivocarte: un beso de castigo y se vuelven a barajar
+            if (m_BesoCastigo)
+            {
+                m_TCastigo -= dt;
+                var c = MiembroAlAzar(true);
+                if (c == null || m_TCastigo <= 0f || Atacar(c.transform, true)) m_BesoCastigo = false;
+                return;
+            }
+            if (m_RebarajarPendiente)
+            {
+                if (ProyectilFantasma.EnVuelo == 0) { m_RebarajarPendiente = false; EmpezarBarajado(2); }
+                return;
+            }
+            AtacarConUnaCopia(dt, true);
         }
 
-        void ActualizarEmbestida(float dt)
+        // ---------------------------------------------------------------- fase 3: el carrusel
+
+        void MoverCarrusel(float dt)
         {
-            if (m_Emb == Embestida.Nada) return;
-            var c = m_Embiste;
-            var cam = Camara;
-            if (c == null || cam == null || c.EstadoActual == FantasmaCapturable.Estado.Escapado) { TerminarEmbestida(); return; }
-            m_TEmb += dt;
-
-            if (m_Emb == Embestida.Carga)
+            m_Angulo += Perfil.velocidadCarrusel * m_Sentido * dt;
+            float t = Time.time;
+            Vector3 norte = Vector3.forward;   // ángulos absolutos: el carrusel no gira contigo
+            foreach (var m in m_Grupo)
             {
-                // se echa hacia atrás temblando, cogiendo carrerilla
-                Vector3 haciaTi = (cam.position - c.transform.position).normalized;
-                c.MoverA(c.Ancla - haciaTi * 0.5f * dt + Random.insideUnitSphere * 0.01f, false);
-                if (m_TEmb >= 0.6f)
-                {
-                    m_Emb = Embestida.Vuelo;
-                    m_TEmb = 0f;
-                    m_EmbDir = (cam.position - c.transform.position).normalized;
-                }
-                return;
+                var f = m.f;
+                if (f.EstadoActual == FantasmaCapturable.Estado.Atrapado || f.CargandoAtaque > 0f) continue;   // quieta mientras carga
+                // cada uno cambia de carril (más cerca/lejos, arriba/abajo): se cruzan entre ellos
+                float radio = Perfil.radioPelea + 0.35f * Mathf.Sin(t * 0.9f + m.faseRadio);
+                float altura = 0.18f * Mathf.Sin(t * 1.3f + m.faseAltura);
+                f.MoverA(PosAlrededor(m_Angulo + m.angulo, radio, altura, norte), false);
             }
-
-            // vuela hacia tu cabeza
-            Vector3 p = c.transform.position + m_EmbDir * 4.5f * dt;
-            c.MoverA(p, true);
-            var arma = Boocatcher.Activo;
-            if (arma != null && arma.EnCono(p, 0.25f))
-            {
-                // ¡aspirada en pleno ataque! la real se marea
-                Humo(p, 0.6f);
-                arma.AtaqueAbsorbido(p);
-                c.Desvanecer();
-                m_Real.Danar(Perfil.danoAtaqueAbsorbido * 2f);
-                m_TAturdido = 3f;
-                m_Real.Aturdido = true;
-                TerminarEmbestida();
-                return;
-            }
-            if (Vector3.Distance(p, cam.position) < 0.45f)
-            {
-                Humo(p, 0.8f);
-                c.Desvanecer();
-                TeHanDado(k_Rosa);
-                TerminarEmbestida();
-                return;
-            }
-            // pasó de largo: vuelve al carrusel
-            if (Vector3.Dot(m_EmbDir, cam.position - p) < -0.3f || m_TEmb > 2f) TerminarEmbestida();
+            // flores en capullo; cada pocos segundos se abren un instante (pista de cuál es la real)
+            m_TFlores += dt;
+            float ciclo = Mathf.Max(0.8f, Perfil.parpadeoFlores);
+            bool abrir = Mathf.Repeat(m_TFlores, ciclo) > ciclo - 0.45f;
+            foreach (var m in m_Grupo)
+                if (m.f.Flor && m.f.EstadoActual != FantasmaCapturable.Estado.Atrapado) m.f.Flor.Abrir(abrir);
         }
 
-        void TerminarEmbestida()
+        /// <summary>De uno en uno: un fantasma que estés viendo carga un beso (incluirReal: también la real).</summary>
+        void AtacarConUnaCopia(float dt, bool incluirReal)
         {
-            if (m_Embiste != null)
+            m_TAtaque -= dt;
+            if (m_TAtaque > 0f || ProyectilFantasma.EnVuelo > 0) return;
+            var c = MiembroAlAzar(incluirReal);
+            if (c != null && Atacar(c.transform, true))
+                m_TAtaque = Valor(Perfil.cadaCuantoAtaca, Fase - 1, 3f) * Random.Range(0.85f, 1.2f);
+        }
+
+        /// <summary>Uno del grupo, suelto y a la vista.</summary>
+        FantasmaCapturable MiembroAlAzar(bool incluirReal)
+        {
+            var lista = new List<FantasmaCapturable>();
+            foreach (var m in m_Grupo)
             {
-                m_Embiste.Intocable = false;
-                // si falló, vuelve a su sitio de la fila
-                if (m_Paso == Paso.Cazando && m_Embiste.EstadoActual == FantasmaCapturable.Estado.Libre)
-                    foreach (var m in m_Grupo)
-                        if (m.f == m_Embiste && m.hueco < m_Huecos.Count) m.f.MoverA(m_Huecos[m.hueco], false);
+                if (!incluirReal && m.f == m_Real) continue;
+                if (m.f.EstadoActual == FantasmaCapturable.Estado.Libre && ALaVista(m.f.transform.position)) lista.Add(m.f);
             }
-            m_Embiste = null;
-            m_Emb = Embestida.Nada;
+            return lista.Count > 0 ? lista[Random.Range(0, lista.Count)] : null;
         }
 
         // ---------------------------------------------------------------- copias
 
-        /// <summary>Una copia enganchada se ha descubierto: humo en la cara y la real recupera.</summary>
-        public void CopiaRevelada(FantasmaCapturable copia)
+        /// <summary>
+        /// Una copia enganchada se ha descubierto. castigo = la enganchaste sin más (humo, la real recupera y, en los
+        /// vasos, beso de castigo y rebarajado); sin castigo = la pillaste cargando un beso (premio).
+        /// </summary>
+        public void CopiaRevelada(FantasmaCapturable copia, bool castigo)
         {
             var cam = Camara;
-            Vector3 donde = cam ? Vector3.Lerp(copia.transform.position, cam.position, 0.35f) : copia.transform.position;
-            Humo(donde, 1f);
-            if (m_Real != null) m_Real.CastigoCopia();
+            Vector3 donde = cam && castigo ? Vector3.Lerp(copia.transform.position, cam.position, 0.35f) : copia.transform.position;
+            Humo(donde, castigo ? 1f : 0.6f);
             m_Grupo.RemoveAll(m => m.f == copia);
-            // cazando: te tiran un beso de castigo y se vuelven a barajar
+            if (!castigo) return;
+            if (Musica) Musica.Fallo();
+            if (m_Real != null) m_Real.CastigoCopia();
             if (m_Paso == Paso.Cazando && HayCopias)
             {
                 m_BesoCastigo = true;
+                m_TCastigo = 3f;
                 m_RebarajarPendiente = true;
             }
         }
 
+        /// <summary>Aspiraste un beso: si se lo quitaste a una copia mientras lo cargaba, la copia revienta.</summary>
+        public override void AtaqueAbsorbido(FantasmaCapturable origen, bool enCarga)
+        {
+            base.AtaqueAbsorbido(origen, enCarga);
+            if (enCarga && origen != null && origen.EsCopia && origen.EstadoActual == FantasmaCapturable.Estado.Libre)
+            {
+                Humo(origen.transform.position, 0.6f);
+                m_Grupo.RemoveAll(m => m.f == origen);
+                origen.Desvanecer();
+            }
+        }
+
+        /// <summary>Música según el momento: vals flojito, protagonista y acelerando en los vasos, suspense al elegir.</summary>
+        void ActualizarMusica()
+        {
+            if (!Musica) return;
+            if (!m_EntradaHecha || m_Real.EnRemate) { Musica.modo = SonidoJefe.Modo.Silencio; return; }
+            switch (m_Paso)
+            {
+                case Paso.Formando:
+                    Musica.modo = SonidoJefe.Modo.Vals; Musica.intensidad = 0.9f; Musica.tempo = 1f; break;
+                case Paso.Barajando:
+                    Musica.modo = SonidoJefe.Modo.Vals; Musica.intensidad = 1f;
+                    Musica.tempo = 1f + 0.35f * m_CambiosHechos / Mathf.Max(1, m_CambiosTotales); break;
+                case Paso.Cazando:
+                    Musica.modo = SonidoJefe.Modo.Suspense; Musica.intensidad = 0.85f; Musica.tempo = 1f; break;
+                case Paso.Carrusel:
+                    Musica.modo = SonidoJefe.Modo.Vals; Musica.intensidad = 0.55f; Musica.tempo = 1.15f; break;
+                default:
+                    Musica.modo = SonidoJefe.Modo.Vals; Musica.intensidad = 0.32f; Musica.tempo = 1f; break;
+            }
+        }
+
+        /// <summary>Estela rosa corta mientras se cruzan en los vasos.</summary>
+        static void Estela(FantasmaCapturable f, bool on)
+        {
+            if (f == null) return;
+            var tr = f.GetComponent<TrailRenderer>();
+            if (tr == null)
+            {
+                if (!on) return;
+                tr = f.gameObject.AddComponent<TrailRenderer>();
+                tr.time = 0.3f;
+                tr.minVertexDistance = 0.02f;
+                tr.widthCurve = AnimationCurve.Linear(0f, f.transform.lossyScale.y * 0.35f, 1f, 0f);
+                tr.sharedMaterial = IndicadoresFantasma.MaterialBrillo;
+                tr.startColor = new Color(k_Rosa.r, k_Rosa.g, k_Rosa.b, 0.55f);
+                tr.endColor = new Color(k_Rosa.r, k_Rosa.g, k_Rosa.b, 0f);
+                tr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                tr.Clear();
+            }
+            tr.emitting = on && tr.sharedMaterial != null;
+        }
+
         void QuitarCopias(bool conHumo)
         {
+            if (m_Real != null) Estela(m_Real, false);
             foreach (var m in m_Grupo)
             {
                 if (m.f == null || m.f == m_Real) continue;
                 if (conHumo) Humo(m.f.transform.position, 0.6f);
                 m.f.Desvanecer();
             }
-            m_Grupo.RemoveAll(m => m.f != m_Real);
             m_Grupo.Clear();
-            TerminarEmbestida();
+            m_A = m_B = null;
+            m_BesoCastigo = m_RebarajarPendiente = m_FormarPendiente = false;
             if (m_Real != null && m_Real.Flor) m_Real.Flor.Abrir(true);
         }
 

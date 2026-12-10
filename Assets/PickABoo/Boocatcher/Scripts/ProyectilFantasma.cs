@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace PickABoo.Captura
@@ -12,25 +13,43 @@ namespace PickABoo.Captura
     {
         enum Paso { Carga, Vuelo, Absorbido }
 
-        const float k_Carga = 0.6f;
         const float k_Vida = 4f;
         const float k_RadioGolpe = 0.28f;
         static Material s_Mat;
 
         PeleaJefe m_Jefe;
         Transform m_Origen;
+        FantasmaCapturable m_OrigenF;
+        float m_DurCarga = 3.5f, m_TPulso;
+        bool m_SegundaCarga, m_AbsorbidoEnCarga;
         Color m_Color;
         float m_Velocidad, m_T;
         Vector3 m_Dir;
         Paso m_Paso;
         Transform m_Forma;
         TrailRenderer m_Estela;
+        LineRenderer m_Anillo;              // temporizador alrededor de quien carga: se va cerrando
+        const int k_PuntosAnillo = 49;
+        static readonly Vector3[] s_PtsAnillo = new Vector3[k_PuntosAnillo];
+        bool m_Pitido, m_Fundidos;
+        readonly Transform[] m_Mini = new Transform[3];
 
         /// <summary>Ataques en el aire ahora mismo (los jefes lanzan de uno en uno).</summary>
         public static int EnVuelo { get; private set; }
 
-        void OnEnable() => EnVuelo++;
-        void OnDisable() => EnVuelo--;
+        /// <summary>Todos los ataques que existen (para la mira del Boocatcher).</summary>
+        public static readonly List<ProyectilFantasma> Activos = new List<ProyectilFantasma>();
+        /// <summary>Se puede aspirar ahora (cargando o en vuelo).</summary>
+        public bool Absorbible => m_Paso != Paso.Absorbido;
+
+        void OnEnable() { EnVuelo++; Activos.Add(this); }
+        void OnDisable()
+        {
+            EnVuelo--;
+            Activos.Remove(this);
+            if (m_Anillo) Destroy(m_Anillo.gameObject);
+            if (m_OrigenF != null) m_OrigenF.CargandoAtaque = 0f;
+        }
 
         /// <summary>Lanza un ataque desde 'origen' (el fantasma que lo tira; puede ser una copia).</summary>
         public static ProyectilFantasma Lanzar(PeleaJefe jefe, Transform origen, Color color, bool corazon, float velocidad)
@@ -42,6 +61,8 @@ namespace PickABoo.Captura
             p.m_Origen = origen;
             p.m_Color = color;
             p.m_Velocidad = velocidad;
+            p.m_OrigenF = origen.GetComponent<FantasmaCapturable>();
+            if (jefe != null && jefe.Real != null && jefe.Real.perfil != null) p.m_DurCarga = Mathf.Max(0.3f, jefe.Real.perfil.cargaAtaque);
             p.Construir(corazon);
             var voz = origen.GetComponent<SonidoFantasma>();
             if (voz) voz.Carga();
@@ -54,12 +75,17 @@ namespace PickABoo.Captura
             m_Forma.SetParent(transform, false);
             if (corazon)
             {
-                // dos bolas arriba y una punta abajo (de frente se lee como un corazón)
-                Pieza(PrimitiveType.Sphere, new Vector3(-0.045f, 0.02f, 0f), Vector3.one * 0.1f, Quaternion.identity);
-                Pieza(PrimitiveType.Sphere, new Vector3(0.045f, 0.02f, 0f), Vector3.one * 0.1f, Quaternion.identity);
-                Pieza(PrimitiveType.Cube, new Vector3(0f, -0.03f, 0f), new Vector3(0.095f, 0.095f, 0.06f), Quaternion.Euler(0f, 0f, 45f));
+                Corazon(m_Forma);
+                // corazoncitos que giran alrededor del fantasma mientras carga y se funden en el grande
+                for (int i = 0; i < m_Mini.Length; i++)
+                {
+                    m_Mini[i] = new GameObject("Corazoncito" + i).transform;
+                    m_Mini[i].SetParent(transform, false);
+                    Corazon(m_Mini[i]);
+                    m_Mini[i].localScale = Vector3.zero;
+                }
             }
-            else Pieza(PrimitiveType.Sphere, Vector3.zero, Vector3.one * 0.14f, Quaternion.identity);
+            else Pieza(m_Forma, PrimitiveType.Sphere, Vector3.zero, Vector3.one * 0.14f, Quaternion.identity);
             m_Forma.localScale = Vector3.zero;
 
             m_Estela = gameObject.AddComponent<TrailRenderer>();
@@ -71,13 +97,86 @@ namespace PickABoo.Captura
             m_Estela.endColor = new Color(m_Color.r, m_Color.g, m_Color.b, 0f);
             m_Estela.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             m_Estela.emitting = false;
+
+            var go = new GameObject("TemporizadorAtaque");
+            m_Anillo = go.AddComponent<LineRenderer>();
+            m_Anillo.useWorldSpace = true;
+            m_Anillo.alignment = LineAlignment.View;
+            m_Anillo.numCapVertices = 2;
+            m_Anillo.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            m_Anillo.receiveShadows = false;
+            m_Anillo.sharedMaterial = m_Estela.sharedMaterial;
+            m_Anillo.widthMultiplier = 0.03f;
+            m_Anillo.positionCount = 0;
         }
 
-        void Pieza(PrimitiveType tipo, Vector3 pos, Vector3 escala, Quaternion rot)
+        /// <summary>Tres corazoncitos en órbita alrededor del fantasma que se cierran y se funden en el grande (80 %).</summary>
+        void PintarCorazoncitos(float k, Transform cam)
+        {
+            if (m_Mini[0] == null) return;
+            if (k >= 0.8f)
+            {
+                if (!m_Fundidos)
+                {
+                    m_Fundidos = true;
+                    foreach (var m in m_Mini) if (m) m.gameObject.SetActive(false);
+                    if (m_OrigenF) m_OrigenF.Brillar(m_Color * 2f, 1.6f, 0.25f);   // ¡fusión!
+                    m_Forma.localScale *= 1.3f;
+                }
+                return;
+            }
+            float alto = m_Origen.lossyScale.y;
+            float radio = Mathf.Lerp(Mathf.Max(0.3f, alto * 0.6f), 0.1f, Mathf.SmoothStep(0f, 1f, k / 0.8f));
+            float giro = m_T * Mathf.Lerp(2.5f, 9f, k / 0.8f);
+            float junta = Mathf.Clamp01((k - 0.62f) / 0.18f);          // al final vuelan al corazón grande
+            for (int i = 0; i < m_Mini.Length; i++)
+            {
+                float a = giro + i * Mathf.PI * 2f / m_Mini.Length;
+                Vector3 orbita = m_Origen.position + new Vector3(Mathf.Cos(a) * radio, 0.08f * Mathf.Sin(a * 2f) + alto * 0.1f, Mathf.Sin(a) * radio);
+                m_Mini[i].position = Vector3.Lerp(orbita, transform.position, junta * junta);
+                m_Mini[i].localScale = Vector3.one * Mathf.Min(1f, k / 0.12f) * 0.38f * (1f + 0.2f * Mathf.Sin(m_T * 12f + i));
+                m_Mini[i].rotation = Quaternion.LookRotation(m_Mini[i].position - cam.position);
+            }
+        }
+
+        /// <summary>Anillo alrededor del fantasma que carga: le queda (1-k) de vuelta. Parpadea al final.</summary>
+        void PintarAnillo(float k, Transform cam)
+        {
+            if (m_Anillo == null) return;
+            float resto = 1f - k;
+            int n = Mathf.Max(2, Mathf.CeilToInt(resto * (k_PuntosAnillo - 1)) + 1);
+            float radio = Mathf.Max(0.18f, m_Origen.lossyScale.y * 0.55f);
+            Vector3 centro = m_Origen.position + (cam.position - m_Origen.position).normalized * 0.1f;
+            Vector3 der = cam.right, arr = cam.up;
+            for (int j = 0; j < n; j++)
+            {
+                // empieza arriba y se va comiendo en sentido horario
+                float th = Mathf.PI * 0.5f - (j / (float)(k_PuntosAnillo - 1)) * Mathf.PI * 2f;
+                if (j == n - 1) th = Mathf.PI * 0.5f - resto * Mathf.PI * 2f;
+                s_PtsAnillo[j] = centro + (der * Mathf.Cos(th) + arr * Mathf.Sin(th)) * radio;
+            }
+            m_Anillo.positionCount = n;
+            m_Anillo.SetPositions(s_PtsAnillo);
+            float a = k > 0.8f ? (Mathf.Sin(m_T * 40f) > 0f ? 1f : 0.35f) : 0.55f + 0.35f * k;
+            var c = new Color(m_Color.r, m_Color.g, m_Color.b, a);
+            m_Anillo.startColor = c;
+            m_Anillo.endColor = c;
+            m_Anillo.widthMultiplier = Mathf.Lerp(0.02f, 0.04f, k);
+        }
+
+        /// <summary>Dos bolas arriba y una punta abajo (de frente se lee como un corazón).</summary>
+        void Corazon(Transform padre)
+        {
+            Pieza(padre, PrimitiveType.Sphere, new Vector3(-0.045f, 0.02f, 0f), Vector3.one * 0.1f, Quaternion.identity);
+            Pieza(padre, PrimitiveType.Sphere, new Vector3(0.045f, 0.02f, 0f), Vector3.one * 0.1f, Quaternion.identity);
+            Pieza(padre, PrimitiveType.Cube, new Vector3(0f, -0.03f, 0f), new Vector3(0.095f, 0.095f, 0.06f), Quaternion.Euler(0f, 0f, 45f));
+        }
+
+        void Pieza(Transform padre, PrimitiveType tipo, Vector3 pos, Vector3 escala, Quaternion rot)
         {
             var go = GameObject.CreatePrimitive(tipo);
             DestroyImmediate(go.GetComponent<Collider>());
-            go.transform.SetParent(m_Forma, false);
+            go.transform.SetParent(padre, false);
             go.transform.localPosition = pos;
             go.transform.localRotation = rot;
             go.transform.localScale = escala;
@@ -112,16 +211,51 @@ namespace PickABoo.Captura
             {
                 case Paso.Carga:
                 {
-                    // crece latiendo delante del fantasma que lo lanza
-                    float k = m_T / k_Carga;
-                    if (m_Origen != null)
+                    // si a quien lo carga lo enganchas o desaparece, se deshace
+                    if (m_OrigenF == null || m_OrigenF.EstadoActual != FantasmaCapturable.Estado.Libre || m_OrigenF.Oculto)
                     {
-                        Vector3 haciaTi = (cam.position - m_Origen.position).normalized;
-                        transform.position = m_Origen.position + haciaTi * 0.3f + Vector3.up * 0.05f;
+                        PeleaBooboo.Humo(transform.position, 0.3f);
+                        Destroy(gameObject);
+                        return;
                     }
-                    m_Forma.localScale = Vector3.one * Mathf.SmoothStep(0f, 1f, k) * (1f + 0.4f * Mathf.Sin(m_T * 30f) * k);
+                    // tres tiempos: aparece pequeño y late lento (0-40 %), crece y el brillo acelera (40-80 %),
+                    // tiembla fuerte con un pitido que sube (80-100 %). El fantasma se agacha cogiendo aire.
+                    float k = Mathf.Clamp01(m_T / m_DurCarga);
+                    m_OrigenF.CargandoAtaque = Mathf.Max(0.01f, k);
+                    Vector3 haciaTi = (cam.position - m_Origen.position).normalized;
+                    Vector3 temblor = k > 0.8f ? Random.insideUnitSphere * 0.018f * (k - 0.8f) / 0.2f : Vector3.zero;
+                    transform.position = m_Origen.position + haciaTi * 0.32f + Vector3.up * 0.02f + temblor;
+                    float tam = k < 0.4f ? Mathf.Lerp(0.15f, 0.35f, k / 0.4f) : k < 0.8f ? Mathf.Lerp(0.35f, 0.85f, (k - 0.4f) / 0.4f) : Mathf.Lerp(0.85f, 1.05f, (k - 0.8f) / 0.2f);
+                    float ritmo = k < 0.4f ? 3f : k < 0.8f ? 7f : 15f;
+                    float latido = 1f + (0.12f + 0.25f * k) * Mathf.Abs(Mathf.Sin(m_T * ritmo * Mathf.PI));
+                    m_Forma.localScale = Vector3.one * tam * latido;
+                    m_TPulso -= dt;
+                    if (m_TPulso <= 0f)
+                    {
+                        m_TPulso = k < 0.4f ? 0.5f : k < 0.8f ? Mathf.Lerp(0.35f, 0.18f, (k - 0.4f) / 0.4f) : 0.08f;
+                        m_OrigenF.Brillar(m_Color * 1.5f, Mathf.Lerp(0.5f, 1.4f, k), m_TPulso * 0.9f);
+                    }
+                    var voz = m_Origen.GetComponent<SonidoFantasma>();
+                    if (!m_SegundaCarga && k > 0.45f) { m_SegundaCarga = true; if (voz) voz.Carga(); }
+                    if (!m_Pitido && k > 0.8f) { m_Pitido = true; if (voz) voz.Pitido(m_DurCarga * 0.2f); }
+                    PintarAnillo(k, cam);
+                    PintarCorazoncitos(k, cam);
+                    // ya se puede aspirar mientras carga
+                    if (arma != null && arma.EnCono(transform.position, 0.12f))
+                    {
+                        m_OrigenF.CargandoAtaque = 0f;
+                        if (m_Anillo) m_Anillo.positionCount = 0;
+                        foreach (var m in m_Mini) if (m) m.gameObject.SetActive(false);
+                        m_AbsorbidoEnCarga = true;
+                        m_Paso = Paso.Absorbido;
+                        m_T = 0f;
+                        break;
+                    }
                     if (k >= 1f)
                     {
+                        m_OrigenF.CargandoAtaque = 0f;   // ¡escupe!
+                        if (m_Anillo) m_Anillo.positionCount = 0;
+                        if (voz) voz.Escupir();
                         m_Paso = Paso.Vuelo;
                         m_T = 0f;
                         // apunta a la cabeza (un poco más abajo, donde está la cara)
@@ -169,7 +303,7 @@ namespace PickABoo.Captura
                     if (k >= 1f)
                     {
                         if (arma != null) arma.AtaqueAbsorbido(boca);
-                        if (m_Jefe != null) m_Jefe.AtaqueAbsorbido();
+                        if (m_Jefe != null) m_Jefe.AtaqueAbsorbido(m_OrigenF, m_AbsorbidoEnCarga);
                         Destroy(gameObject);
                     }
                     break;

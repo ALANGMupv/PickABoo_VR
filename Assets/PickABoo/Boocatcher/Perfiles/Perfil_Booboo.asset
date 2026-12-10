@@ -13,7 +13,9 @@ MonoBehaviour:
   m_Name: Perfil_Booboo
   m_EditorClassIdentifier: Assembly-CSharp::PickABoo.Captura.PerfilFantasma
   nombre: Booboo
-  color: {r: 1, g: 0.7882353, b: 0.8666667, a: 1}
+  color: {r: 1, g: 0.7, b: 0.88, a: 1}
+  fuerzaColor: 1
+  brilloColor: 0.7
   altura: 0.8
   resistencia: 14
   recuperacionPorSegundo: 0.15
