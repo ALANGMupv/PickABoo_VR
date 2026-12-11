@@ -102,6 +102,35 @@ namespace PickABoo.Captura
 
         public void Colocar(Vector3 posicion) => transform.position = posicion;
 
+        static readonly RaycastHit[] s_Techo = new RaycastHit[8];
+
+        /// <summary>
+        /// Mete un punto dentro de la sala (los orbes no atraviesan el techo ni las paredes): límites de la sala de jefe
+        /// si los hay; si no, por debajo del techo que haya sobre la cámara.
+        /// </summary>
+        public static Vector3 DentroDeSala(Vector3 p, float margen = 0.2f)
+        {
+            if (FantasmaCapturable.LimitesJefe is Bounds b)
+            {
+                p.x = Mathf.Clamp(p.x, b.min.x + margen, b.max.x - margen);
+                p.z = Mathf.Clamp(p.z, b.min.z + margen, b.max.z - margen);
+                p.y = Mathf.Clamp(p.y, b.min.y + margen, b.max.y - 0.25f);
+                return p;
+            }
+            var cam = Camera.main ? Camera.main.transform : null;
+            if (cam == null) return p;
+            float techo = cam.position.y + 1.2f;
+            int n = Physics.RaycastNonAlloc(cam.position, Vector3.up, s_Techo, 3f, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                var h = s_Techo[i];
+                if (h.collider == null || h.collider is CharacterController || h.collider.attachedRigidbody != null) continue;
+                techo = Mathf.Min(techo, h.point.y);
+            }
+            p.y = Mathf.Min(p.y, techo - 0.25f);
+            return p;
+        }
+
         /// <summary>Aviso antes de lanzarla (k 0-1): crece y parpadea.</summary>
         public void Avisar(float k)
         {
@@ -120,8 +149,8 @@ namespace PickABoo.Captura
             m_Curva = true;
             m_Lado = lado.normalized;
             m_DurCurva = Mathf.Max(0.6f, duracion);
-            m_P0 = transform.position;
-            m_P1 = m_P0 + m_Lado * Random.Range(1.8f, 2.2f) + Vector3.up * 0.3f;
+            m_P0 = DentroDeSala(transform.position);
+            m_P1 = DentroDeSala(m_P0 + m_Lado * Random.Range(1.5f, 1.8f));   // curva plana, dentro de la sala
             m_Paso = Paso.Vuelo;
             m_T = 0f;
             m_Forma.localScale = Vector3.one;
@@ -361,9 +390,10 @@ namespace PickABoo.Captura
                         Vector3 cabeza = cam.position + Vector3.down * 0.05f;
                         if (s < 1f)
                         {
-                            Vector3 p2 = cabeza + m_Lado * 1.2f;
+                            Vector3 p2 = DentroDeSala(cabeza + m_Lado * 1.2f);
                             float u = 1f - s;
                             Vector3 nueva = u * u * u * m_P0 + 3f * u * u * s * m_P1 + 3f * u * s * s * p2 + s * s * s * cabeza;
+                            nueva = DentroDeSala(nueva, 0.1f);
                             m_Dir = (nueva - transform.position).normalized;
                             transform.position = nueva;
                         }

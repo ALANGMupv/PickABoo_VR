@@ -1,4 +1,5 @@
 using System.Collections;
+using TMPro;
 using UnityEngine;
 
 namespace PickABoo.Captura
@@ -68,6 +69,7 @@ namespace PickABoo.Captura
             foreach (var lr in new[] { m_Rayo, m_Diana, m_CruzA, m_CruzB }) if (lr) Destroy(lr.gameObject);
             foreach (var lr in m_Escudo) if (lr) Destroy(lr.gameObject);
             if (m_Rebote) Destroy(m_Rebote.gameObject);
+            if (m_Pista) Destroy(m_Pista.gameObject);
             QuitarOrbita();
             if (m_Chispas) Destroy(m_Chispas.gameObject);
             if (Boocatcher.Activo) Boocatcher.Activo.GastarRayoSinEfecto();
@@ -165,6 +167,8 @@ namespace PickABoo.Captura
                 }
                 Limpiar();
                 QuitarOrbita();
+                if (m_Pista) m_Pista.gameObject.SetActive(false);
+                OcultarInmune();
                 enabled = false;
                 return;
             }
@@ -252,9 +256,11 @@ namespace PickABoo.Captura
 
         void LateUpdate()
         {
-            if (!m_EntradaHecha || m_Real == null || !enabled) return;
+            if (m_Real == null || !enabled) return;
+            if (!m_EntradaHecha) { ComprobarInmune(null); return; }
             ActualizarEscudo(Time.deltaTime);
             ActualizarOrbita(Time.deltaTime);
+            ActualizarPista(Time.deltaTime);
         }
 
         /// <summary>Suelto: en la fase 1 salta por la sala; desde la 2 flota delante (pararrayos).</summary>
@@ -285,6 +291,7 @@ namespace PickABoo.Captura
             Limpiar();
             if (m_Real.EstadoActual == FantasmaCapturable.Estado.Atrapado) m_Real.SoltarCuerda();
             m_FaseActiva++;
+            if (m_FaseActiva == 2) m_TPistaIntro = 5f;
             m_Real.SueloResistencia = UmbralFase(m_FaseActiva);
             m_TAturdido = 0f;
             m_Real.Aturdido = false;
@@ -404,6 +411,50 @@ namespace PickABoo.Captura
             }
         }
 
+        // ================================================================ pistas: qué hacer ahora
+
+        TextMeshPro m_Pista;
+        int m_Atrapadas;
+        float m_TPistaIntro;
+
+        /// <summary>
+        /// Texto amarillo que dice qué hacer en las fases de orbes: "¡ATRAPA SUS ORBES!" al empezar, "¡ATRÁPALO!" sobre
+        /// el orbe (las primeras veces), "¡ATRAPA LOS ORBES!" si le apuntas a él con escudo y "¡ENGÁNCHALO!" sin anillos.
+        /// </summary>
+        void ActualizarPista(float dt)
+        {
+            if (m_TPistaIntro > 0f) m_TPistaIntro -= dt;
+            // con el escudo puesto, si le apuntas: ¡INMUNE! y qué hay que hacer
+            bool rebota = m_Rebote != null && m_Rebote.enabled;
+            ComprobarInmune(m_FaseActiva >= 2 ? "¡ATRAPA LOS ORBES!" : "¡ESQUIVA SU EMBESTIDA!",
+                            !rebota && m_Paso != Paso.Intro && m_Paso != Paso.Entrada);
+            if (rebota) { if (m_Pista) m_Pista.gameObject.SetActive(false); return; }
+            var cam = Camara;
+            string texto = null;
+            Vector3 donde = Vector3.zero;
+            bool libre = m_Real.EstadoActual == FantasmaCapturable.Estado.Libre;
+            Vector3 sobreEl = m_Real.transform.position + Vector3.up * (Mathf.Max(0.2f, m_Real.transform.lossyScale.y * 0.55f) + 0.4f);
+            if (cam != null && m_FaseActiva >= 2 && libre && !m_Real.EnRemate)
+            {
+                if (m_BolaEnVuelo != null && m_Atrapadas < 2)
+                {
+                    texto = "¡ATRÁPALO!";
+                    donde = m_BolaEnVuelo.transform.position + Vector3.up * 0.18f;
+                }
+                else if (m_Anillos == 0) { texto = "¡ENGÁNCHALO!"; donde = sobreEl; }
+                else if (m_TPistaIntro > 0f || m_Paso == Paso.Intro) { texto = "¡ATRAPA SUS ORBES!"; donde = sobreEl; }
+            }
+            if (texto == null) { if (m_Pista) m_Pista.gameObject.SetActive(false); return; }
+            if (m_Pista == null) m_Pista = TextoFlotante.CrearTexto("PistaBoozy", null, 1.3f, k_Amarillo);
+            m_Pista.gameObject.SetActive(true);
+            m_Pista.text = texto;
+            m_Pista.color = texto == "¡ENGÁNCHALO!" ? new Color(0.5f, 1f, 0.6f) : k_Amarillo;
+            m_Pista.transform.position = donde;
+            m_Pista.transform.rotation = Quaternion.LookRotation(donde - cam.position, Vector3.up);
+            float dist = Vector3.Distance(donde, cam.position);
+            m_Pista.transform.localScale = Vector3.one * Mathf.Clamp(dist * 0.45f, 0.5f, 1.6f) * (1f + 0.08f * Mathf.Sin(Time.time * 10f));
+        }
+
         // ================================================================ bolas en órbita (fases 2 y 3)
 
         /// <summary>Una bola girando sobre él por cada anillo; la que lanza (o acaba de fallar) no cuenta.</summary>
@@ -414,7 +465,7 @@ namespace PickABoo.Captura
             int quiere = m_FaseActiva >= 2 && !m_Real.EnRemate && m_Paso != Paso.Volando ? Mathf.Max(0, m_Anillos - fuera) : 0;
             int hay = 0;
             for (int i = 0; i < m_Orbita.Length; i++) if (m_Orbita[i] != null) hay++;
-            Vector3 centro = m_Real.transform.position + Vector3.up * (Mathf.Max(0.2f, m_Real.transform.lossyScale.y * 0.55f) + 0.2f);
+            Vector3 centro = ProyectilFantasma.DentroDeSala(m_Real.transform.position + Vector3.up * (Mathf.Max(0.2f, m_Real.transform.lossyScale.y * 0.55f) + 0.1f));
             for (int i = 0; i < m_Orbita.Length; i++)
             {
                 if (m_Orbita[i] == null && hay < quiere)
@@ -434,7 +485,7 @@ namespace PickABoo.Captura
             {
                 if (m_Orbita[i] == null) continue;
                 float a = Time.time * 2.2f + i * Mathf.PI * 2f / 3f;
-                m_Orbita[i].Colocar(centro + new Vector3(Mathf.Cos(a), 0.05f * Mathf.Sin(a * 2f), Mathf.Sin(a)) * 0.3f);
+                m_Orbita[i].Colocar(ProyectilFantasma.DentroDeSala(centro + new Vector3(Mathf.Cos(a), 0.05f * Mathf.Sin(a * 2f), Mathf.Sin(a)) * 0.28f, 0.1f));
             }
         }
 
@@ -472,7 +523,7 @@ namespace PickABoo.Captura
                 bool cancela = m_Real.EstadoActual != FantasmaCapturable.Estado.Libre || m_TAturdido > 0f || m_Anillos == 0;
                 if (cancela) { Destroy(bola.gameObject); m_BolaEnVuelo = null; yield break; }
                 float k = t / aviso;
-                Vector3 arriba = m_Real.transform.position + Vector3.up * (Mathf.Max(0.2f, m_Real.transform.lossyScale.y * 0.55f) + 0.2f + 0.25f * k);
+                Vector3 arriba = ProyectilFantasma.DentroDeSala(m_Real.transform.position + Vector3.up * (Mathf.Max(0.2f, m_Real.transform.lossyScale.y * 0.55f) + 0.1f + 0.12f * k));
                 bola.Colocar(arriba + Random.insideUnitSphere * 0.01f * k);
                 bola.Avisar(k);
                 m_Real.CargandoAtaque = Mathf.Max(0.01f, k * 0.6f);
@@ -721,6 +772,7 @@ namespace PickABoo.Captura
         /// <summary>Aspiraste una bola (o una chispa suelta): le arrancas un anillo que vuela a tu arma.</summary>
         public override void AtaqueAbsorbido(FantasmaCapturable origen, bool enCarga)
         {
+            m_Atrapadas++;
             if (m_Anillos > 0) RomperAnillos(1, true);
             else if (Boocatcher.Activo) Boocatcher.Activo.CargarRayo(CargasNecesarias);
         }

@@ -216,6 +216,9 @@ namespace PickABoo.Captura
             if (m_Real == null) return;
             float dt = Time.deltaTime;
             ActualizarPortales(dt);
+            // le apuntas mientras es intocable (entrada, asomadas que acaban, estallido): ¡INMUNE!
+            // (en el susto no: ahí apuntarle es justo lo que hay que hacer)
+            ComprobarInmune(m_EntradaHecha ? "¡ESPERA A QUE ASOME!" : null, m_Paso == Paso.SustoBoo || m_Paso == Paso.SustoAviso || m_Paso == Paso.Asustado);
             if (!m_EntradaHecha) return;
 
             var estado = m_Real.EstadoActual;
@@ -229,6 +232,7 @@ namespace PickABoo.Captura
                 if (estado == FantasmaCapturable.Estado.Capturado) Confeti(m_Real.transform.position, 90);
                 StopAllCoroutines();
                 CerrarTodos();
+                OcultarInmune();
                 if (m_Sombra) m_Sombra.enabled = false;
             OcultarAvisos();
                 enabled = false;

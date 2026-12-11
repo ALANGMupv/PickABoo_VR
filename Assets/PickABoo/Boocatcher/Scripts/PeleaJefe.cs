@@ -1,4 +1,5 @@
 using System.Collections;
+using TMPro;
 using UnityEngine;
 
 namespace PickABoo.Captura
@@ -58,6 +59,7 @@ namespace PickABoo.Captura
         protected virtual void OnDestroy()
         {
             AmbienteJefe.Restaurar();
+            if (m_Inmune) Destroy(m_Inmune.gameObject);
             // deja terminar la fanfarria antes de quitarla
             if (Musica) { Musica.modo = SonidoJefe.Modo.Silencio; Destroy(Musica.gameObject, 3f); }
         }
@@ -219,6 +221,40 @@ namespace PickABoo.Captura
         public virtual void AtaqueAbsorbido(FantasmaCapturable origen, bool enCarga)
         {
             if (m_Real != null) m_Real.Danar(Perfil.danoAtaqueAbsorbido);
+        }
+
+        // ---------------------------------------------------------------- aviso de inmune
+
+        TextMeshPro m_Inmune;
+
+        /// <summary>
+        /// Si le apuntas con el gatillo mientras es intocable (escudo, entrada, transición...), "¡INMUNE!" sobre él para
+        /// que se entienda que ahora no le haces nada. 'pista' = segunda línea con lo que sí hay que hacer.
+        /// apagar = no mostrarlo aunque le apuntes (p. ej. cuando apuntarle es justo la respuesta).
+        /// </summary>
+        protected void ComprobarInmune(string pista, bool apagar = false)
+        {
+            var arma = Boocatcher.Activo;
+            var cam = Camara;
+            bool on = !apagar && m_Real != null && cam != null && arma != null && !m_Real.Oculto && m_Real.Intocable
+                      && m_Real.EstadoActual == FantasmaCapturable.Estado.Libre
+                      && arma.EnCono(m_Real.transform.position, 0.25f, 5f);
+            if (!on) { if (m_Inmune) m_Inmune.gameObject.SetActive(false); return; }
+            if (m_Inmune == null) m_Inmune = TextoFlotante.CrearTexto("Inmune", null, 1.3f, Color.white);
+            float t = Time.time;
+            m_Inmune.gameObject.SetActive(true);
+            m_Inmune.text = pista != null ? "¡INMUNE!\n<size=60%>" + pista + "</size>" : "¡INMUNE!";
+            m_Inmune.color = Mathf.Sin(t * 16f) > 0f ? new Color(1f, 0.35f, 0.3f) : Color.white;
+            Vector3 donde = m_Real.transform.position + Vector3.up * (Mathf.Max(0.2f, m_Real.transform.lossyScale.y * 0.55f) + 0.4f);
+            m_Inmune.transform.position = donde;
+            m_Inmune.transform.rotation = Quaternion.LookRotation(donde - cam.position, Vector3.up);
+            float dist = Vector3.Distance(donde, cam.position);
+            m_Inmune.transform.localScale = Vector3.one * Mathf.Clamp(dist * 0.45f, 0.5f, 1.6f) * (1f + 0.1f * Mathf.Sin(t * 12f));
+        }
+
+        protected void OcultarInmune()
+        {
+            if (m_Inmune) m_Inmune.gameObject.SetActive(false);
         }
 
         /// <summary>Risita suelta en un punto (eco temporal).</summary>
