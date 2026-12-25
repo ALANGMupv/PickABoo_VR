@@ -44047,7 +44047,7 @@ MonoBehaviour:
   radioCabeza: 0.15
   paredes:
     serializedVersion: 2
-    m_Bits: 1
+    m_Bits: 17
   oscurecerMaximo: 0.75
   alturaRescate: -3
 --- !u!114 &1085833442
@@ -88698,6 +88698,10 @@ PrefabInstance:
       value: Door (1)
       objectReference: {fileID: 0}
     - target: {fileID: 1842708414955614, guid: 141a3c088bae48f42a579375904a411c, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1842708414955614, guid: 141a3c088bae48f42a579375904a411c, type: 3}
       propertyPath: m_StaticEditorFlags
       value: 2147483645
       objectReference: {fileID: 0}
@@ -102908,6 +102912,79 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 8580225899228630892}
   m_Mesh: {fileID: 10209, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1001 &7853629818120450110
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 695066194141657761, guid: 494f92cfaf32ad0479de1b827818b0c3, type: 3}
+      propertyPath: ocultarAbajo.Array.size
+      value: 3
+      objectReference: {fileID: 0}
+    - target: {fileID: 695066194141657761, guid: 494f92cfaf32ad0479de1b827818b0c3, type: 3}
+      propertyPath: 'ocultarAbajo.Array.data[0]'
+      value: 
+      objectReference: {fileID: 1928104398}
+    - target: {fileID: 695066194141657761, guid: 494f92cfaf32ad0479de1b827818b0c3, type: 3}
+      propertyPath: 'ocultarAbajo.Array.data[1]'
+      value: 
+      objectReference: {fileID: 1546191086}
+    - target: {fileID: 695066194141657761, guid: 494f92cfaf32ad0479de1b827818b0c3, type: 3}
+      propertyPath: 'ocultarAbajo.Array.data[2]'
+      value: 
+      objectReference: {fileID: 552438483}
+    - target: {fileID: 4299876021775241470, guid: 494f92cfaf32ad0479de1b827818b0c3, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -8.68
+      objectReference: {fileID: 0}
+    - target: {fileID: 4299876021775241470, guid: 494f92cfaf32ad0479de1b827818b0c3, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -0.46
+      objectReference: {fileID: 0}
+    - target: {fileID: 4299876021775241470, guid: 494f92cfaf32ad0479de1b827818b0c3, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -7.52
+      objectReference: {fileID: 0}
+    - target: {fileID: 4299876021775241470, guid: 494f92cfaf32ad0479de1b827818b0c3, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4299876021775241470, guid: 494f92cfaf32ad0479de1b827818b0c3, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4299876021775241470, guid: 494f92cfaf32ad0479de1b827818b0c3, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4299876021775241470, guid: 494f92cfaf32ad0479de1b827818b0c3, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4299876021775241470, guid: 494f92cfaf32ad0479de1b827818b0c3, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4299876021775241470, guid: 494f92cfaf32ad0479de1b827818b0c3, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4299876021775241470, guid: 494f92cfaf32ad0479de1b827818b0c3, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6003834442890960770, guid: 494f92cfaf32ad0479de1b827818b0c3, type: 3}
+      propertyPath: m_Name
+      value: PuertaSotano
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 494f92cfaf32ad0479de1b827818b0c3, type: 3}
 --- !u!1001 &7856789784858772300
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -106857,3 +106934,4 @@ SceneRoots:
   - {fileID: 552438484}
   - {fileID: 119573390}
   - {fileID: 1833570246}
+  - {fileID: 7853629818120450110}

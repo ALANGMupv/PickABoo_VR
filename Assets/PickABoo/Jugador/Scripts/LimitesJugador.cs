@@ -41,6 +41,27 @@ namespace PickABoo.Jugador
             m_UltimoSeguro = transform.position;
         }
 
+        /// <summary>
+        /// Coloca los pies del jugador en un punto, mirando hacia el giro indicado, sin que cuente como atravesar paredes.
+        /// La altura de rescate cambia con la zona: el sótano está por debajo de la de la casa.
+        /// </summary>
+        public void Trasladar(Vector3 pies, float giro, float nuevaAlturaRescate)
+        {
+            StopAllCoroutines(); // por si había un rescate a medias
+            m_Rescatando = false;
+            alturaRescate = nuevaAlturaRescate;
+            if (m_Cuerpo) m_Cuerpo.enabled = false;
+            var cam = m_Origen.Camera.transform;
+            transform.RotateAround(cam.position, Vector3.up, giro - cam.eulerAngles.y);
+            Vector3 paso = pies - cam.position;
+            paso.y = pies.y - transform.position.y;
+            transform.position += paso;
+            if (m_Cuerpo) m_Cuerpo.enabled = true;
+            m_HayAnterior = false;
+            m_Empuje = m_Oscuro = 0;
+            m_UltimoSeguro = transform.position;
+        }
+
         void OnDisable() { m_HayAnterior = false; if (m_Oscuro > 0) { m_Oscuro = 0; Fundido.Instancia?.Fijar(new Color(0, 0, 0, 0)); } }
 
         void LateUpdate()
