@@ -8,9 +8,10 @@ namespace PickABoo.Jugador
 {
     /// <summary>
     /// Complemento de la mano del jugador. Los dedos los mueve el Animator de la mano (Blend Tree Grip/Trigger
-    /// con <see cref="AnimateHandOnInput"/>, como en el PDF del profesor); este script, al sostener algo,
-    /// mantiene la mano cerrada y frena cada dedo justo al tocar la superficie del objeto para no atravesarlo.
-    /// Los objetos con <see cref="AgarreMano"/> se colocan apoyados en la palma.
+    /// con <see cref="AnimateHandOnInput"/>, como en el PDF del profesor).
+    /// Al coger un objeto con <see cref="AgarreMano"/> se oculta la mano y se muestra la copia ya posada que lleva
+    /// dentro (agarre personalizado del profesor). Con los demás objetos, la mano se cierra y frena cada dedo
+    /// justo al tocar la superficie para no atravesarla.
     /// Va en el GameObject del mando (Left/Right Controller); la mano es hija de su Controller Visual.
     /// </summary>
     [DefaultExecutionOrder(100)] // después de AnimateHandOnInput, para poder forzar el Grip al sostener
@@ -44,6 +45,9 @@ namespace PickABoo.Jugador
         // objeto sostenido
         XRGrabInteractable m_Objeto;
         Transform m_Contacto, m_ContactoAuto;
+        AgarreMano m_Agarre;         // agarre personalizado del objeto (null: agarre automático)
+        bool m_Sustituida;           // la mano del jugador está oculta y se ve la copia del objeto
+        Renderer[] m_Visuales;
         bool m_Colocando, m_Fijo, m_Ajustando;
         float m_Llegada, m_EsperaAjuste;
         Vector3 m_PosInicio; Quaternion m_RotInicio;
@@ -59,6 +63,8 @@ namespace PickABoo.Jugador
             if (mano == null) { Debug.LogError("ManoMando: falta asignar la mano", this); enabled = false; return; }
             m_Animator = mano.GetComponentInChildren<Animator>();
             if (visualMando) visualMando.SetActive(false);
+
+            m_Visuales = mano.GetComponentsInChildren<Renderer>(true);
 
             string p = derecha ? "R_" : "L_";
             m_Palma = Buscar(mano, p + "Palm");
@@ -100,15 +106,33 @@ namespace PickABoo.Jugador
             if (g == null) return;
             m_Objeto = g;
             ActualizarColisiones();
-            var agarre = g.GetComponent<AgarreMano>();
-            m_Contacto = agarre ? agarre.Contacto(derecha) : null;
-            // si nadie más controla su posición (la cámara, por ejemplo, la mueve ella sola), la coloca la mano
+            m_Agarre = g.GetComponent<AgarreMano>();
+            if (m_Agarre && !m_Agarre.Mano(derecha)) m_Agarre = null;
+            m_Contacto = m_Agarre ? m_Agarre.Mano(derecha).transform : null;
+            if (m_Agarre && !m_Agarre.sigueALaMano)
+            {
+                // se mueve solo (la cámara va a la cara): la mano posada viaja con él
+                m_Colocando = m_Ajustando = false;
+                Sustituir(true);
+                return;
+            }
+            // si nadie más controla su posición, lo coloca la mano
             bool libre = g.trackPosition && g.trackRotation;
             m_Colocando = m_Contacto != null && libre;
             if (m_Colocando) TomarControl();
             // sin contacto definido: cuando el XR lo haya colocado, se comprueba que no se meta en la palma
             m_Ajustando = m_Contacto == null && libre;
             m_EsperaAjuste = g.attachEaseInTime + 0.05f;
+        }
+
+        // Cambia la mano del jugador por la copia posada del objeto, o al revés
+        void Sustituir(bool sustituir)
+        {
+            if (m_Sustituida == sustituir) return;
+            m_Sustituida = sustituir;
+            foreach (var v in m_Visuales) if (v) v.enabled = !sustituir;
+            if (m_Agarre == null) return;
+            if (sustituir) m_Agarre.Mostrar(derecha); else m_Agarre.Ocultar();
         }
 
         void TomarControl()
@@ -122,6 +146,8 @@ namespace PickABoo.Jugador
             if (m_Fijo || m_Objeto == null || (Object)a.interactableObject != m_Objeto) return;
             if (m_Colocando) m_Objeto.trackPosition = m_Objeto.trackRotation = true;
             if (m_ContactoAuto) Destroy(m_ContactoAuto.gameObject);
+            Sustituir(false);
+            m_Agarre = null;
             m_Objeto = null; m_Contacto = m_ContactoAuto = null; m_Colocando = m_Ajustando = false;
             m_Colisiones.Clear();
         }
@@ -239,15 +265,27 @@ namespace PickABoo.Jugador
         {
             if (!m_Colocando || m_Objeto == null || m_Contacto == null) return;
             var t = m_Objeto.transform;
-            Vector3 pos = MarcoPalma(out var rot);
-            // pose del objeto para que su contacto coincida con la palma
+            Vector3 pos; Quaternion rot;
+            if (m_Agarre)
+            {
+                // la copia posada cae justo sobre la mano real. Los ejes se toman ya transformados porque
+                // el visual del mando derecho está en espejo (escala X -1)
+                pos = mano.position;
+                rot = Quaternion.LookRotation(mano.TransformVector(Vector3.forward), mano.TransformVector(Vector3.up));
+            }
+            else pos = MarcoPalma(out rot);
+            // pose del objeto para que su contacto coincida con la mano
             Quaternion rObj = rot * Quaternion.Inverse(Quaternion.Inverse(t.rotation) * m_Contacto.rotation);
             Vector3 desplazamiento = rObj * Quaternion.Inverse(t.rotation) * (m_Contacto.position - t.position);
             Vector3 pObj = pos - desplazamiento;
             m_Llegada = Mathf.Min(1f, m_Llegada + Time.deltaTime / Mathf.Max(0.01f, tiempoLlegada));
             float k = Mathf.SmoothStep(0, 1, m_Llegada);
             t.SetPositionAndRotation(Vector3.Lerp(m_PosInicio, pObj, k), Quaternion.Slerp(m_RotInicio, rObj, k));
-            if (m_Llegada >= 1f) { m_PosInicio = t.position; m_RotInicio = t.rotation; }
+            if (m_Llegada >= 1f)
+            {
+                m_PosInicio = t.position; m_RotInicio = t.rotation;
+                if (m_Agarre) Sustituir(true); // ya ha llegado a la mano: el cambio no se nota
+            }
         }
 
         // ---------- dedos ----------
@@ -326,8 +364,12 @@ namespace PickABoo.Jugador
             if (m_Objeto != null) ActualizarColisiones();
             AjustarAPalma();
             ColocarObjeto();
-            if (m_Objeto == null) return;
-            if (m_Colisiones.Count == 0) return;
+            if (m_Objeto == null)
+            {
+                if (m_Sustituida) Sustituir(false); // el objeto ha desaparecido (cambio de escena): vuelve la mano
+                return;
+            }
+            if (m_Agarre || m_Colisiones.Count == 0) return;
             for (int d = 0; d < 5; d++) FrenarDedo(d);
         }
     }

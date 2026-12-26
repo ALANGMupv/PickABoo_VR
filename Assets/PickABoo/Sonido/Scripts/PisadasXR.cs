@@ -147,7 +147,8 @@ namespace PickABoo.Sonido
                 string material = malla.sharedMaterial.name;
                 if (material.StartsWith("Rugs_", StringComparison.OrdinalIgnoreCase)) return Superficie.Alfombra;
                 if (material.StartsWith("Floor_Tiles", StringComparison.OrdinalIgnoreCase) ||
-                    material.StartsWith("Floor_Bathroom", StringComparison.OrdinalIgnoreCase)) return Superficie.Baldosa;
+                    material.StartsWith("Floor_Bathroom", StringComparison.OrdinalIgnoreCase) ||
+                    material.StartsWith("BT_Lajas", StringComparison.OrdinalIgnoreCase)) return Superficie.Baldosa;
             }
 
             string nombre = suelo.collider.name;

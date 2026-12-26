@@ -1274,8 +1274,9 @@ MonoBehaviour:
   visualMando: {fileID: 784312279}
   interactor: {fileID: 784312275}
   parametroGrip: Grip
-  holguraDedos: 0.006
+  radioDedo: 0.009
   pielPalma: 0.016
+  tamanoPalma: {x: 0.065, y: 0.07}
   tiempoLlegada: 0.12
 --- !u!114 &784312281
 MonoBehaviour:
@@ -1294,8 +1295,9 @@ MonoBehaviour:
   visualMando: {fileID: 784312282}
   interactor: {fileID: 784312277}
   parametroGrip: Grip
-  holguraDedos: 0.006
+  radioDedo: 0.009
   pielPalma: 0.016
+  tamanoPalma: {x: 0.065, y: 0.07}
   tiempoLlegada: 0.12
 --- !u!1 &784312282 stripped
 GameObject:
@@ -2864,6 +2866,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 784312274}
     m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: a4c9e8e70ee01994bb45ae112d163ca2, type: 3}
+      propertyPath: m_LocalScale.x
+      value: -1
+      objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: a4c9e8e70ee01994bb45ae112d163ca2, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0.01
