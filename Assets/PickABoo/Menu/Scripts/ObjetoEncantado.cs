@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using PickABoo.Jugador;
 using PickABoo.Sonido;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
@@ -60,7 +61,11 @@ namespace PickABoo.Menu
                 if (!GetComponent<LibroInstrucciones>())
                     AudioDemo.Efecto("sonidoRecogerObjeto", transform.position, 0.42f, seguir: transform);
             });
-            m_Agarre.selectExited.AddListener(_ => { m_Cogido = false; if (volverAlSoltar && !m_Apagado && isActiveAndEnabled) StartCoroutine(VolverASuSitio()); });
+            m_Agarre.selectExited.AddListener(a =>
+            {
+                m_Cogido = false;
+                if (volverAlSoltar && !m_Apagado && isActiveAndEnabled) StartCoroutine(VolverASuSitio(ManoPerdida(a) ? ManoMando.EsperaMano : 0f));
+            });
         }
 
         // Duplica las mallas del objeto con el material del aura (una capa por renderer).
@@ -109,9 +114,14 @@ namespace PickABoo.Menu
             }
         }
 
-        IEnumerator VolverASuSitio()
+        /// <summary>No lo han soltado: las gafas han dejado de ver la mano que lo sostenía.</summary>
+        public static bool ManoPerdida(SelectExitEventArgs a) =>
+            !a.interactorObject.transform.gameObject.activeInHierarchy;
+
+        IEnumerator VolverASuSitio(float espera)
         {
             m_Volviendo = true;
+            if (espera > 0f) yield return new WaitForSeconds(espera);
             Vector3 p0 = transform.position; Quaternion r0 = transform.rotation;
             for (float t = 0; t < duracionVuelta; t += Time.deltaTime)
             {

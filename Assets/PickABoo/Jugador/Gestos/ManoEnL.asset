@@ -45,6 +45,6 @@ MonoBehaviour:
     m_Targets:
     - m_ShapeType: 0
       m_UpperTolerance: 0.29999995
-      m_LowerTolerance: 0.45
+      m_LowerTolerance: 0.55
       m_Tolerance: 0
       m_Desired: 1

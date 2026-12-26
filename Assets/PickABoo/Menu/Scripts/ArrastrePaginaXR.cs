@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.XR.Interaction.Toolkit.Inputs;
 
 namespace PickABoo.Menu
 {
@@ -45,6 +46,8 @@ namespace PickABoo.Menu
 
         public void OnBeginDrag(PointerEventData e)
         {
+            // con las manos se pasa pellizcando la página (GestosMano): un temblor no debe arrastrar media hoja
+            if (XRInputModalityManager.currentInputMode.Value == XRInputModalityManager.InputMode.TrackedHand) return;
             // no se coge una hoja mientras otra está pasando (gatillo, flechas o la anterior aún cayendo)
             if (m_Libro.Ocupado || !PuntoLocal(e, out var p)) return;
             m_HaciaDelante = p.x > 0;

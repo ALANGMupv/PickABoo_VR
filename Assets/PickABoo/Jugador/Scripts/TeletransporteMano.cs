@@ -32,14 +32,21 @@ namespace PickABoo.Jugador
         public Vector3 hombro = new Vector3(0.16f, -0.2f, 0f);
 
         XROrigin m_Origen;
+        GestosMano m_Gestos;
         FiltroGesto m_Filtro, m_FiltroCancelar;
         bool m_Forma, m_Palma, m_Abierta, m_Apuntando;
         float m_SinGesto;
         Vector3 m_Mano; // nudillo del índice, en el espacio de las gafas
 
         public bool Apuntando => m_Apuntando;
+        /// <summary>Pellizcando el destino: al soltar, viaja.</summary>
+        public bool Viajando => m_Apuntando && rayo.hasSelection;
 
-        void Awake() => m_Origen = GetComponentInParent<XROrigin>();
+        void Awake()
+        {
+            m_Origen = GetComponentInParent<XROrigin>();
+            m_Gestos = GetComponentInParent<GestosMano>();
+        }
 
         void OnEnable()
         {
@@ -58,7 +65,7 @@ namespace PickABoo.Jugador
 
         void AlMoverse(XRHandJointsUpdatedEventArgs datos)
         {
-            m_Forma = forma.CheckConditions(datos);
+            m_Forma = forma.CheckConditions(datos) && !FormaCuernos.Es(datos.hand);
             m_Abierta = formaCancelar.CheckConditions(datos);
             var raiz = datos.hand.rootPose;
             m_Mano = datos.hand.GetJoint(XRHandJointID.IndexProximal).TryGetPose(out var p) ? p.position : raiz.position;
@@ -75,6 +82,7 @@ namespace PickABoo.Jugador
             float dt = Time.deltaTime;
             if (!m_Apuntando)
             {
+                if (!m_Gestos.Puede(GestoEstable.Grupo.Moverse)) { m_Filtro.Anular(); return; }
                 if (m_Filtro.Paso(vista && m_Forma && m_Palma, dt, espera, 0.1f)) Apuntar(true);
                 return;
             }
@@ -93,6 +101,7 @@ namespace PickABoo.Jugador
             if (si) Colocar();
             rayo.gameObject.SetActive(si);
             if (agarre) agarre.enabled = !si;
+            if (!si) GestosMano.Reservar(0.7f); // al recoger la mano no debe girar ni abrir la pausa
         }
 
         // Del hombro a la mano: subirla lleva el destino más lejos y bajarla, más cerca, sin forzar la muñeca
