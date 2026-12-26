@@ -3858,6 +3858,10 @@ PrefabInstance:
       propertyPath: m_IsActive
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 3148768504776655461, guid: 5af200a2ddec1634fa8bb1fac97c1169, type: 3}
+      propertyPath: m_Reticle
+      value: 
+      objectReference: {fileID: 7165103145688851163, guid: 689ece797468dc14e8c83d0c4e3328eb, type: 3}
     - target: {fileID: 3148768504776655467, guid: 5af200a2ddec1634fa8bb1fac97c1169, type: 3}
       propertyPath: m_Handedness
       value: 1
