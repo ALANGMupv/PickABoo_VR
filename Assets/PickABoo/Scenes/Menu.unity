@@ -1374,7 +1374,7 @@ MonoBehaviour:
   m_FallbackScreenDPI: 96
   m_DefaultSpriteDPI: 96
   m_DynamicPixelsPerUnit: 3
-  m_PresetInfoIsWorld: 0
+  m_PresetInfoIsWorld: 1
 --- !u!225 &613027388
 CanvasGroup:
   m_ObjectHideFlags: 0
@@ -21133,11 +21133,11 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 538014e81b4d5de48adfe5a4b65eda29, type: 3}
   - {fileID: 21300000, guid: 19e296eaa7d5c2d438ec06201d320a58, type: 3}
   - {fileID: 21300000, guid: af4c7590220246e4ea5f09debbc9e0b5, type: 3}
-  - {fileID: 21300000, guid: 67c62eb115ef68a469c5b069cdd0a8b5, type: 3}
-  - {fileID: 21300000, guid: 24e1ed5f404277644869c994067592fe, type: 3}
   - {fileID: 21300000, guid: 15c827029e117484ca0c351af3302b9c, type: 3}
   - {fileID: 21300000, guid: a0b4ba94dc9612640bd5cc82f122817f, type: 3}
   - {fileID: 21300000, guid: 7f24282970d05ce4caf90c65763a5ec4, type: 3}
+  - {fileID: 21300000, guid: 2da675501e1673f49971b58120cd02a1, type: 3}
+  - {fileID: 21300000, guid: 2d1f2438e7d2bc44c903a1c93042ebc1, type: 3}
   interactable: 0
   enableShadowEffect: 1
   currentPage: 0

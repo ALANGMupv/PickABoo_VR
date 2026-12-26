@@ -12,12 +12,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 740f51a1ac4b42088297287229057627, type: 3}
   m_Name: PulgarHaciaDentro
   m_EditorClassIdentifier: Unity.XR.Hands::UnityEngine.XR.Hands.Gestures.XRHandPose
-  m_HandShape: {fileID: 11400000, guid: bd1fbda852e3a9a49859ecf47dd98a5d, type: 2}
+  m_HandShape: {fileID: 11400000, guid: f2001fcc61ddbef4384d2b7e86e38dde, type: 2}
   m_RelativeOrientation:
     m_UserConditions:
     - m_HandAxis: 1
       m_AlignmentCondition: 2
       m_ReferenceDirection: 4
-      m_AngleTolerance: 40
+      m_AngleTolerance: 50
       m_IgnorePositionY: 0
     m_TargetConditions: []

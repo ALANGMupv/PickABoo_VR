@@ -1416,9 +1416,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 8901166192470477466}
-  - component: {fileID: 6686549563099547699}
-  - component: {fileID: 6380163472288893646}
-  - component: {fileID: 6436879907504503074}
+  - component: {fileID: 5199037904724993055}
   m_Layer: 0
   m_Name: Pulgar dentro - Girar
   m_TagString: Untagged
@@ -1445,45 +1443,7 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 100, y: 100}
   m_Pivot: {x: 0.5, y: 0.5}
---- !u!222 &6686549563099547699
-CanvasRenderer:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4127334610275461043}
-  m_CullTransparentMesh: 1
---- !u!114 &6380163472288893646
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4127334610275461043}
-  m_Enabled: 0
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
-  m_Material: {fileID: 0}
-  m_Color: {r: 1, g: 1, b: 1, a: 1}
-  m_RaycastTarget: 0
-  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
-  m_Maskable: 1
-  m_OnCullStateChanged:
-    m_PersistentCalls:
-      m_Calls: []
-  m_Sprite: {fileID: 0}
-  m_Type: 0
-  m_PreserveAspect: 0
-  m_FillCenter: 1
-  m_FillMethod: 4
-  m_FillAmount: 1
-  m_FillClockwise: 1
-  m_FillOrigin: 0
-  m_UseSpriteMesh: 0
-  m_PixelsPerUnitMultiplier: 1
---- !u!114 &6436879907504503074
+--- !u!114 &5199037904724993055
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -1492,14 +1452,14 @@ MonoBehaviour:
   m_GameObject: {fileID: 4127334610275461043}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: bf93899325d5df74eb9176e097ee3d4f, type: 3}
+  m_Script: {fileID: 11500000, guid: 37872fee8017cd946877b91f0400bc4c, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Unity.XR.Hands.Samples.Gestures::UnityEngine.XR.Hands.Samples.GestureSample.StaticHandGesture
-  m_HandTrackingEvents: {fileID: 5633455017221596767}
-  m_HandShapeOrPose: {fileID: 11400000, guid: e594698257c60fd45aeef18c0cffd25d, type: 2}
-  m_TargetTransform: {fileID: 0}
-  m_Background: {fileID: 6380163472288893646}
-  m_GesturePerformed:
+  m_EditorClassIdentifier: Assembly-CSharp::PickABoo.Jugador.GestoEstable
+  rastreo: {fileID: 5633455017221596767}
+  forma: {fileID: 11400000, guid: e594698257c60fd45aeef18c0cffd25d, type: 2}
+  espera: 0.15
+  soltar: 0.25
+  alHacerlo:
     m_PersistentCalls:
       m_Calls:
       - m_Target: {fileID: 5214416958780037684}
@@ -1514,25 +1474,6 @@ MonoBehaviour:
           m_StringArgument: 
           m_BoolArgument: 0
         m_CallState: 2
-  m_GestureEnded:
-    m_PersistentCalls:
-      m_Calls:
-      - m_Target: {fileID: 5214416958780037684}
-        m_TargetAssemblyTypeName: PickABoo.Jugador.GestosMano, Assembly-CSharp
-        m_MethodName: PararGiro
-        m_Mode: 0
-        m_Arguments:
-          m_ObjectArgument: {fileID: 0}
-          m_ObjectArgumentAssemblyTypeName: 
-          m_IntArgument: 0
-          m_FloatArgument: 0
-          m_StringArgument: 
-          m_BoolArgument: 0
-        m_CallState: 2
-  m_MinimumHoldTime: 0.2
-  m_GestureDetectionInterval: 0.05
-  m_StaticGestures: []
-  m_Highlight: {fileID: 0}
 --- !u!1 &4265235047990556182
 GameObject:
   m_ObjectHideFlags: 0
@@ -1883,8 +1824,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PickABoo.Jugador.GestosMano
   mano: {fileID: 7408571092373052647}
   teletransporte: {fileID: 830451887681805214}
-  seguimientoRayo: {fileID: 8418190499292083999}
-  repeticionGiro: 0.7
+  pausaEntreGiros: 0.4
+  pausaEntrePausas: 1
 --- !u!1 &4390307398561564383
 GameObject:
   m_ObjectHideFlags: 0
@@ -2941,9 +2882,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 6600031494103799414}
-  - component: {fileID: 6408649281883076747}
-  - component: {fileID: 6565439377590242407}
-  - component: {fileID: 9208854715077801024}
+  - component: {fileID: 1708869542768050772}
   m_Layer: 0
   m_Name: Cuernos - Pausa
   m_TagString: Untagged
@@ -2970,45 +2909,7 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 100, y: 100}
   m_Pivot: {x: 0.5, y: 0.5}
---- !u!222 &6408649281883076747
-CanvasRenderer:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6033805113613221924}
-  m_CullTransparentMesh: 1
---- !u!114 &6565439377590242407
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6033805113613221924}
-  m_Enabled: 0
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
-  m_Material: {fileID: 0}
-  m_Color: {r: 1, g: 1, b: 1, a: 1}
-  m_RaycastTarget: 0
-  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
-  m_Maskable: 1
-  m_OnCullStateChanged:
-    m_PersistentCalls:
-      m_Calls: []
-  m_Sprite: {fileID: 0}
-  m_Type: 0
-  m_PreserveAspect: 0
-  m_FillCenter: 1
-  m_FillMethod: 4
-  m_FillAmount: 1
-  m_FillClockwise: 1
-  m_FillOrigin: 0
-  m_UseSpriteMesh: 0
-  m_PixelsPerUnitMultiplier: 1
---- !u!114 &9208854715077801024
+--- !u!114 &1708869542768050772
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -3017,14 +2918,14 @@ MonoBehaviour:
   m_GameObject: {fileID: 6033805113613221924}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: bf93899325d5df74eb9176e097ee3d4f, type: 3}
+  m_Script: {fileID: 11500000, guid: 37872fee8017cd946877b91f0400bc4c, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Unity.XR.Hands.Samples.Gestures::UnityEngine.XR.Hands.Samples.GestureSample.StaticHandGesture
-  m_HandTrackingEvents: {fileID: 5633455017221596767}
-  m_HandShapeOrPose: {fileID: 11400000, guid: 0422787694413304fabe2ce84a6a04e1, type: 2}
-  m_TargetTransform: {fileID: 0}
-  m_Background: {fileID: 6565439377590242407}
-  m_GesturePerformed:
+  m_EditorClassIdentifier: Assembly-CSharp::PickABoo.Jugador.GestoEstable
+  rastreo: {fileID: 5633455017221596767}
+  forma: {fileID: 11400000, guid: 0422787694413304fabe2ce84a6a04e1, type: 2}
+  espera: 0.3
+  soltar: 0.35
+  alHacerlo:
     m_PersistentCalls:
       m_Calls:
       - m_Target: {fileID: 5214416958780037684}
@@ -3039,13 +2940,6 @@ MonoBehaviour:
           m_StringArgument: 
           m_BoolArgument: 0
         m_CallState: 2
-  m_GestureEnded:
-    m_PersistentCalls:
-      m_Calls: []
-  m_MinimumHoldTime: 0.4
-  m_GestureDetectionInterval: 0.05
-  m_StaticGestures: []
-  m_Highlight: {fileID: 0}
 --- !u!1 &6243418572710516001
 GameObject:
   m_ObjectHideFlags: 0
@@ -3613,9 +3507,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 2988965992750543991}
-  - component: {fileID: 7757327493637643762}
-  - component: {fileID: 2208248663281017882}
-  - component: {fileID: 5290051776360564162}
+  - component: {fileID: 4834573801113035545}
   m_Layer: 0
   m_Name: Pulgar fuera - Girar
   m_TagString: Untagged
@@ -3642,45 +3534,7 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 100, y: 100}
   m_Pivot: {x: 0.5, y: 0.5}
---- !u!222 &7757327493637643762
-CanvasRenderer:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8177740459612463199}
-  m_CullTransparentMesh: 1
---- !u!114 &2208248663281017882
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8177740459612463199}
-  m_Enabled: 0
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
-  m_Material: {fileID: 0}
-  m_Color: {r: 1, g: 1, b: 1, a: 1}
-  m_RaycastTarget: 0
-  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
-  m_Maskable: 1
-  m_OnCullStateChanged:
-    m_PersistentCalls:
-      m_Calls: []
-  m_Sprite: {fileID: 0}
-  m_Type: 0
-  m_PreserveAspect: 0
-  m_FillCenter: 1
-  m_FillMethod: 4
-  m_FillAmount: 1
-  m_FillClockwise: 1
-  m_FillOrigin: 0
-  m_UseSpriteMesh: 0
-  m_PixelsPerUnitMultiplier: 1
---- !u!114 &5290051776360564162
+--- !u!114 &4834573801113035545
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -3689,14 +3543,14 @@ MonoBehaviour:
   m_GameObject: {fileID: 8177740459612463199}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: bf93899325d5df74eb9176e097ee3d4f, type: 3}
+  m_Script: {fileID: 11500000, guid: 37872fee8017cd946877b91f0400bc4c, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Unity.XR.Hands.Samples.Gestures::UnityEngine.XR.Hands.Samples.GestureSample.StaticHandGesture
-  m_HandTrackingEvents: {fileID: 5633455017221596767}
-  m_HandShapeOrPose: {fileID: 11400000, guid: c3e7e5ea28d4df342837319e8c1af8cb, type: 2}
-  m_TargetTransform: {fileID: 0}
-  m_Background: {fileID: 2208248663281017882}
-  m_GesturePerformed:
+  m_EditorClassIdentifier: Assembly-CSharp::PickABoo.Jugador.GestoEstable
+  rastreo: {fileID: 5633455017221596767}
+  forma: {fileID: 11400000, guid: c3e7e5ea28d4df342837319e8c1af8cb, type: 2}
+  espera: 0.15
+  soltar: 0.25
+  alHacerlo:
     m_PersistentCalls:
       m_Calls:
       - m_Target: {fileID: 5214416958780037684}
@@ -3711,25 +3565,6 @@ MonoBehaviour:
           m_StringArgument: 
           m_BoolArgument: 0
         m_CallState: 2
-  m_GestureEnded:
-    m_PersistentCalls:
-      m_Calls:
-      - m_Target: {fileID: 5214416958780037684}
-        m_TargetAssemblyTypeName: PickABoo.Jugador.GestosMano, Assembly-CSharp
-        m_MethodName: PararGiro
-        m_Mode: 0
-        m_Arguments:
-          m_ObjectArgument: {fileID: 0}
-          m_ObjectArgumentAssemblyTypeName: 
-          m_IntArgument: 0
-          m_FloatArgument: 0
-          m_StringArgument: 
-          m_BoolArgument: 0
-        m_CallState: 2
-  m_MinimumHoldTime: 0.2
-  m_GestureDetectionInterval: 0.05
-  m_StaticGestures: []
-  m_Highlight: {fileID: 0}
 --- !u!1 &8379367013266400728
 GameObject:
   m_ObjectHideFlags: 0
@@ -4003,6 +3838,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 2913446891439016895, guid: 5af200a2ddec1634fa8bb1fac97c1169, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 3205640160985484538, guid: 5af200a2ddec1634fa8bb1fac97c1169, type: 3}
       propertyPath: m_NearFarInteractor
       value: 
@@ -4011,29 +3850,58 @@ PrefabInstance:
       propertyPath: m_Name
       value: Teletransporte
       objectReference: {fileID: 0}
-    m_RemovedComponents: []
+    m_RemovedComponents:
+    - {fileID: 3205640160985484538, guid: 5af200a2ddec1634fa8bb1fac97c1169, type: 3}
+    - {fileID: 7761066974229038758, guid: 5af200a2ddec1634fa8bb1fac97c1169, type: 3}
+    - {fileID: 5466956430516173167, guid: 5af200a2ddec1634fa8bb1fac97c1169, type: 3}
+    - {fileID: 565058670333665406, guid: 5af200a2ddec1634fa8bb1fac97c1169, type: 3}
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 8683588665587453183, guid: 5af200a2ddec1634fa8bb1fac97c1169, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6823440739539540905}
   m_SourcePrefab: {fileID: 100100000, guid: 5af200a2ddec1634fa8bb1fac97c1169, type: 3}
 --- !u!1 &830451887681805214 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 8683588665587453183, guid: 5af200a2ddec1634fa8bb1fac97c1169, type: 3}
   m_PrefabInstance: {fileID: 8287773909049235297}
   m_PrefabAsset: {fileID: 0}
---- !u!4 &7612012118108952495 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: 1920603569434329294, guid: 5af200a2ddec1634fa8bb1fac97c1169, type: 3}
-  m_PrefabInstance: {fileID: 8287773909049235297}
-  m_PrefabAsset: {fileID: 0}
---- !u!114 &8418190499292083999 stripped
+--- !u!114 &6823440739539540905
 MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 565058670333665406, guid: 5af200a2ddec1634fa8bb1fac97c1169, type: 3}
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 830451887681805214}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5c4276bceb613fb4d86cd8cb37d5bc5a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PickABoo.Jugador.TeletransporteMano
+  rastreo: {fileID: 5633455017221596767}
+  forma: {fileID: 11400000, guid: 4e9b70126089881448abf22a3524b153, type: 2}
+  formaCancelar: {fileID: 11400000, guid: 77f6c24a74a1a264bab5dc1d8551b8be, type: 2}
+  rayo: {fileID: 6392501436898858250}
+  agarre: {fileID: 4208318367716881754}
+  margenPalma: 105
+  margenCara: 30
+  espera: 0.15
+  abandono: 0.9
+  hombro: {x: 0.16, y: -0.2, z: 0}
+--- !u!114 &6392501436898858250 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 3148768504776655467, guid: 5af200a2ddec1634fa8bb1fac97c1169, type: 3}
   m_PrefabInstance: {fileID: 8287773909049235297}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c2fadf230d1919748a9aa21d40f74619, type: 3}
+  m_Script: {fileID: 11500000, guid: 6803edce0201f574f923fd9d10e5b30a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+--- !u!4 &7612012118108952495 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 1920603569434329294, guid: 5af200a2ddec1634fa8bb1fac97c1169, type: 3}
+  m_PrefabInstance: {fileID: 8287773909049235297}
+  m_PrefabAsset: {fileID: 0}

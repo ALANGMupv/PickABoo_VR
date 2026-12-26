@@ -8,7 +8,8 @@ namespace PickABoo.Menu
 {
     /// <summary>
     /// El escáner (Nokia) es el botón de jugar. Al cogerlo la pantalla pide "JUGAR";
-    /// con el gatillo se pulsa la tecla (el móvil se hunde un poco y la pantalla destella) y empieza la partida.
+    /// con el gatillo se pulsa la tecla (el móvil se hunde un poco y la pantalla destella),
+    /// el móvil vuelve solo a su sitio y empieza la partida sin él.
     /// </summary>
     [RequireComponent(typeof(ObjetoEncantado))]
     public class MovilJugar : MonoBehaviour
@@ -56,7 +57,6 @@ namespace PickABoo.Menu
         IEnumerator Pulsar(UnityEngine.XR.Interaction.Toolkit.Interactors.IXRInteractor mano)
         {
             m_Pulsado = true;
-            gestor.FijarMovil(this);
             ObjetoEncantado.Vibrar(mano, 0.9f, 0.1f);
             if (sonidoTecla != null) sonidoTecla.Play();
             else AudioDemo.Efecto("sonidoTeclaNokia", transform.position, 0.66f, seguir: transform);
@@ -74,7 +74,8 @@ namespace PickABoo.Menu
             modelo.localPosition = p0;
             if (destello) destello.color = new Color(1, 1, 1, 0);
             Mostrar(pantallaEntrando);
-            gestor.Jugar(this);
+            m_Agarre.enabled = false; // se suelta de la mano (ObjetoEncantado lo devuelve a su sitio) y ya no se puede coger
+            gestor.Jugar();
         }
     }
 }

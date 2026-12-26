@@ -77,7 +77,7 @@ namespace PickABoo.Menu
             }
         }
 
-        public void Jugar(MovilJugar movil)
+        public void Jugar()
         {
             if (m_Jugando) return;
             m_Jugando = true;
@@ -85,25 +85,12 @@ namespace PickABoo.Menu
             MenuPausa.MenuPausa.Bloqueado = true;
             var pausa = FindFirstObjectByType<MenuPausa.MenuPausa>();
             if (pausa) pausa.Cerrar();
-            StartCoroutine(Transicion(movil));
+            StartCoroutine(Transicion());
         }
 
-        /// <summary>
-        /// El escáner se queda en la mano del jugador durante toda la partida: ya no se puede soltar.
-        /// Se llama nada más pulsar, para que no se caiga si la mano se abre antes de que empiece el viaje.
-        /// </summary>
-        public void FijarMovil(MovilJugar movil)
+        IEnumerator Transicion()
         {
-            var agarreMovil = movil.GetComponent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable>();
-            var encantado = movil.GetComponent<ObjetoEncantado>();
-            if (encantado) encantado.Apagar(0.8f, false);
-            foreach (var mano in m_Origen.GetComponentsInChildren<PickABoo.Jugador.ManoMando>(true))
-                if (mano.Sostiene(agarreMovil)) { mano.Fijar(); break; }
-        }
-
-        IEnumerator Transicion(MovilJugar movil)
-        {
-            foreach (var o in objetosMenu) if (o && o.gameObject != movil.gameObject) o.Apagar();
+            foreach (var o in objetosMenu) if (o) o.Apagar(); // incluido el escáner, que ya vuelve a su sitio
             yield return new WaitForSeconds(0.36f);
             AudioDemo.ComenzarViaje(m_Origen.Camera.transform.position);
             yield return new WaitForSeconds(0.24f);
@@ -138,10 +125,7 @@ namespace PickABoo.Menu
             MenuPausa.MenuPausa.Bloqueado = false;
             AudioDemo.LlegarACasa();
 
-            // el escáner se queda en la casa; el resto del menú se descarga
-            var casa = SceneManager.GetSceneByName(escenaCasa);
-            movil.transform.SetParent(null, true);
-            SceneManager.MoveGameObjectToScene(movil.gameObject, casa);
+            // el menú se descarga entero, también el escáner: la partida empieza con las manos libres
             yield return new WaitForSeconds(0.5f);
             SceneManager.UnloadSceneAsync(gameObject.scene);
         }
