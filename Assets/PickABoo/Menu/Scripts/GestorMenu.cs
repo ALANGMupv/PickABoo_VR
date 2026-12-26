@@ -88,15 +88,22 @@ namespace PickABoo.Menu
             StartCoroutine(Transicion(movil));
         }
 
-        IEnumerator Transicion(MovilJugar movil)
+        /// <summary>
+        /// El escáner se queda en la mano del jugador durante toda la partida: ya no se puede soltar.
+        /// Se llama nada más pulsar, para que no se caiga si la mano se abre antes de que empiece el viaje.
+        /// </summary>
+        public void FijarMovil(MovilJugar movil)
         {
-            foreach (var o in objetosMenu) if (o && o.gameObject != movil.gameObject) o.Apagar();
-            // el escáner se queda en la mano del jugador durante toda la partida: ya no se puede soltar
             var agarreMovil = movil.GetComponent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable>();
             var encantado = movil.GetComponent<ObjetoEncantado>();
             if (encantado) encantado.Apagar(0.8f, false);
             foreach (var mano in m_Origen.GetComponentsInChildren<PickABoo.Jugador.ManoMando>(true))
                 if (mano.Sostiene(agarreMovil)) { mano.Fijar(); break; }
+        }
+
+        IEnumerator Transicion(MovilJugar movil)
+        {
+            foreach (var o in objetosMenu) if (o && o.gameObject != movil.gameObject) o.Apagar();
             yield return new WaitForSeconds(0.36f);
             AudioDemo.ComenzarViaje(m_Origen.Camera.transform.position);
             yield return new WaitForSeconds(0.24f);

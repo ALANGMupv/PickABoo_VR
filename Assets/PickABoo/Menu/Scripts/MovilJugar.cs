@@ -56,6 +56,7 @@ namespace PickABoo.Menu
         IEnumerator Pulsar(UnityEngine.XR.Interaction.Toolkit.Interactors.IXRInteractor mano)
         {
             m_Pulsado = true;
+            gestor.FijarMovil(this);
             ObjetoEncantado.Vibrar(mano, 0.9f, 0.1f);
             if (sonidoTecla != null) sonidoTecla.Play();
             else AudioDemo.Efecto("sonidoTeclaNokia", transform.position, 0.66f, seguir: transform);

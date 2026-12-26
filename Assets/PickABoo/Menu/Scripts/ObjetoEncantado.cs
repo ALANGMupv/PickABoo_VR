@@ -60,7 +60,7 @@ namespace PickABoo.Menu
                 if (!GetComponent<LibroInstrucciones>())
                     AudioDemo.Efecto("sonidoRecogerObjeto", transform.position, 0.42f, seguir: transform);
             });
-            m_Agarre.selectExited.AddListener(_ => { m_Cogido = false; if (volverAlSoltar && !m_Apagado) StartCoroutine(VolverASuSitio()); });
+            m_Agarre.selectExited.AddListener(_ => { m_Cogido = false; if (volverAlSoltar && !m_Apagado && isActiveAndEnabled) StartCoroutine(VolverASuSitio()); });
         }
 
         // Duplica las mallas del objeto con el material del aura (una capa por renderer).

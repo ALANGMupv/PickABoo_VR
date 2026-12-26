@@ -2295,6 +2295,7 @@ GameObject:
   - component: {fileID: 1142339486}
   - component: {fileID: 1142339485}
   - component: {fileID: 1142339484}
+  - component: {fileID: 1142339487}
   m_Layer: 0
   m_Name: Etiqueta_Escaner
   m_TagString: Untagged
@@ -2484,6 +2485,22 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &1142339487
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1142339482}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: efcbe339cf9ed564ab9c7aa33d50f6e0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PickABoo.Jugador.TextoSegunControl
+  conMandos: "El esc\xE1ner\n<size=58%><color=#FFE2A8>C\xF3gelo y pulsa el gatillo...
+    si te atreves</color></size>"
+  conManos: "El esc\xE1ner\n<size=58%><color=#FFE2A8>C\xF3gelo y levanta el otro
+    pulgar... si te atreves</color></size>"
 --- !u!1 &1156570581
 GameObject:
   m_ObjectHideFlags: 0
@@ -13499,6 +13516,7 @@ GameObject:
   - component: {fileID: 1514174302}
   - component: {fileID: 1514174304}
   - component: {fileID: 1514174303}
+  - component: {fileID: 1514174305}
   m_Layer: 0
   m_Name: Ayuda
   m_TagString: Untagged
@@ -13625,6 +13643,22 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1514174301}
   m_CullTransparentMesh: 1
+--- !u!114 &1514174305
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1514174301}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: efcbe339cf9ed564ab9c7aa33d50f6e0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PickABoo.Jugador.TextoSegunControl
+  conMandos: pulsa el gatillo
+  conManos: 'pulgar arriba
+
+    con la otra mano'
 --- !u!1 &1515849026
 GameObject:
   m_ObjectHideFlags: 0
@@ -21099,6 +21133,8 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 538014e81b4d5de48adfe5a4b65eda29, type: 3}
   - {fileID: 21300000, guid: 19e296eaa7d5c2d438ec06201d320a58, type: 3}
   - {fileID: 21300000, guid: af4c7590220246e4ea5f09debbc9e0b5, type: 3}
+  - {fileID: 21300000, guid: 67c62eb115ef68a469c5b069cdd0a8b5, type: 3}
+  - {fileID: 21300000, guid: 24e1ed5f404277644869c994067592fe, type: 3}
   - {fileID: 21300000, guid: 15c827029e117484ca0c351af3302b9c, type: 3}
   - {fileID: 21300000, guid: a0b4ba94dc9612640bd5cc82f122817f, type: 3}
   - {fileID: 21300000, guid: 7f24282970d05ce4caf90c65763a5ec4, type: 3}
