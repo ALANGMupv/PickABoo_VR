@@ -1,4 +1,5 @@
 using System.Collections;
+using PickABoo.Jugador;
 using PickABoo.Sonido;
 using UnityEngine;
 using UnityEngine.UI;
@@ -27,12 +28,13 @@ namespace PickABoo.Menu
         Coroutine m_Anim;
         float m_Abierto;   // 0 cerrado, 1 abierto
         ObjetoEncantado m_Encantado;
+        int m_Pendiente;   // hoja pedida mientras otra se movía: 1 siguiente, -1 anterior
 
         void Awake()
         {
             m_Agarre = GetComponent<XRGrabInteractable>();
             m_Agarre.selectEntered.AddListener(_ => Animar(true));
-            m_Agarre.selectExited.AddListener(_ => Animar(false));
+            m_Agarre.selectExited.AddListener(a => Animar(false, ObjetoEncantado.ManoPerdida(a) ? ManoMando.EsperaMano : 0f));
             m_Agarre.activated.AddListener(_ => Siguiente());
             botonSiguiente.onClick.AddListener(Siguiente);
             botonAnterior.onClick.AddListener(Anterior);
@@ -61,6 +63,7 @@ namespace PickABoo.Menu
 
         public void Siguiente()
         {
+            m_Pendiente = PuedePasar ? 0 : 1;
             if (!PuedePasar) return;
             if (Libro.currentPage >= Libro.TotalPageCount) return;
             pasaPaginas.FlipRightPage();
@@ -68,8 +71,38 @@ namespace PickABoo.Menu
 
         public void Anterior()
         {
+            m_Pendiente = PuedePasar ? 0 : -1;
             if (!PuedePasar) return;
             pasaPaginas.FlipLeftPage();
+        }
+
+        void Update()
+        {
+            if (m_Pendiente == 0 || !PuedePasar) return;
+            if (m_Pendiente > 0) Siguiente(); else Anterior();
+        }
+
+        /// <summary>
+        /// Pellizco de la mano libre: tocando una página o apuntándola, la derecha avanza y la izquierda retrocede.
+        /// Las flechas quedan fuera de las páginas y funcionan como botones normales.
+        /// </summary>
+        public bool PasarDonde(Vector3 pinza, Ray rayo)
+        {
+            if (!m_Agarre.isSelected || m_Abierto < 0.5f) return false;
+            var panel = (RectTransform)Libro.transform;
+            Vector3 p = panel.InverseTransformPoint(pinza);
+            const float cerca = 0.1f;
+            float margen = 0.03f / panel.lossyScale.x; // metros por fuera del borde que aún cuentan
+            var r = panel.rect;
+            if (Mathf.Abs(p.z) * panel.lossyScale.z > cerca ||
+                p.x < r.xMin - margen || p.x > r.xMax + margen || p.y < r.yMin || p.y > r.yMax + margen)
+            {
+                if (!new Plane(panel.forward, panel.position).Raycast(rayo, out float d)) return false;
+                p = panel.InverseTransformPoint(rayo.GetPoint(d));
+                if (!r.Contains(p)) return false;
+            }
+            if (p.x > r.center.x) Siguiente(); else Anterior();
+            return true;
         }
 
         // Si se suelta (o se cambia de mano) con una hoja a medio pasar, se deja el libro en su página
@@ -82,13 +115,21 @@ namespace PickABoo.Menu
             Libro.Asentar();
         }
 
-        void Animar(bool abrir)
+        void Animar(bool abrir, float espera = 0f)
         {
+            m_Pendiente = 0;
+            if (m_Anim != null) StopCoroutine(m_Anim);
+            if (espera > 0f) { m_Anim = StartCoroutine(CerrarLuego(espera)); return; }
+            if (abrir && m_Abierto >= 1f) return; // la mano ha reaparecido: sigue abierto
             Asentar();
             AudioDemo.Efecto("sonidoPaginasLibro", transform.position, 0.46f, abrir ? 0.95f : 0.82f, seguir: transform);
- 
-            if (m_Anim != null) StopCoroutine(m_Anim);
             m_Anim = StartCoroutine(Abrir(abrir ? 1f : 0f));
+        }
+
+        IEnumerator CerrarLuego(float espera)
+        {
+            yield return new WaitForSeconds(espera);
+            Animar(false);
         }
 
         IEnumerator Abrir(float destino)

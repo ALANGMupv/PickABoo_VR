@@ -1307,7 +1307,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -0.09500018, y: 0.06811541}
+  m_AnchoredPosition: {x: -0.095, y: 0.0345}
   m_SizeDelta: {x: 1116, y: 861}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!223 &613027385
@@ -1374,7 +1374,7 @@ MonoBehaviour:
   m_FallbackScreenDPI: 96
   m_DefaultSpriteDPI: 96
   m_DynamicPixelsPerUnit: 3
-  m_PresetInfoIsWorld: 0
+  m_PresetInfoIsWorld: 1
 --- !u!225 &613027388
 CanvasGroup:
   m_ObjectHideFlags: 0
@@ -2295,6 +2295,7 @@ GameObject:
   - component: {fileID: 1142339486}
   - component: {fileID: 1142339485}
   - component: {fileID: 1142339484}
+  - component: {fileID: 1142339487}
   m_Layer: 0
   m_Name: Etiqueta_Escaner
   m_TagString: Untagged
@@ -2484,6 +2485,22 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &1142339487
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1142339482}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: efcbe339cf9ed564ab9c7aa33d50f6e0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PickABoo.Jugador.TextoSegunControl
+  conMandos: "El esc\xE1ner\n<size=58%><color=#FFE2A8>C\xF3gelo y pulsa el gatillo...
+    si te atreves</color></size>"
+  conManos: "El esc\xE1ner\n<size=58%><color=#FFE2A8>C\xF3gelo y levanta el otro
+    pulgar... si te atreves</color></size>"
 --- !u!1 &1156570581
 GameObject:
   m_ObjectHideFlags: 0
@@ -13499,6 +13516,7 @@ GameObject:
   - component: {fileID: 1514174302}
   - component: {fileID: 1514174304}
   - component: {fileID: 1514174303}
+  - component: {fileID: 1514174305}
   m_Layer: 0
   m_Name: Ayuda
   m_TagString: Untagged
@@ -13625,6 +13643,22 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1514174301}
   m_CullTransparentMesh: 1
+--- !u!114 &1514174305
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1514174301}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: efcbe339cf9ed564ab9c7aa33d50f6e0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PickABoo.Jugador.TextoSegunControl
+  conMandos: pulsa el gatillo
+  conManos: 'pulgar arriba
+
+    con la otra mano'
 --- !u!1 &1515849026
 GameObject:
   m_ObjectHideFlags: 0
@@ -13727,8 +13761,8 @@ Transform:
   m_GameObject: {fileID: 1589472188}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.002, y: 0.018, z: 0}
-  m_LocalScale: {x: 0.178, y: 0.026, z: 0.278}
+  m_LocalPosition: {x: -0.0004182905, y: 0.018, z: 0}
+  m_LocalScale: {x: 0.17316343, y: 0.026, z: 0.278}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 230355616}
@@ -20392,8 +20426,8 @@ Transform:
   m_GameObject: {fileID: 2146308003}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -0.095, y: 0.018, z: 0}
-  m_LocalScale: {x: 0.006, y: 0.036, z: 0.29}
+  m_LocalPosition: {x: -0.095, y: 0.0165, z: 0}
+  m_LocalScale: {x: 0.006, y: 0.033, z: 0.29}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 230355616}
@@ -21102,6 +21136,8 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 15c827029e117484ca0c351af3302b9c, type: 3}
   - {fileID: 21300000, guid: a0b4ba94dc9612640bd5cc82f122817f, type: 3}
   - {fileID: 21300000, guid: 7f24282970d05ce4caf90c65763a5ec4, type: 3}
+  - {fileID: 21300000, guid: 2da675501e1673f49971b58120cd02a1, type: 3}
+  - {fileID: 21300000, guid: 2d1f2438e7d2bc44c903a1c93042ebc1, type: 3}
   interactable: 0
   enableShadowEffect: 1
   currentPage: 0

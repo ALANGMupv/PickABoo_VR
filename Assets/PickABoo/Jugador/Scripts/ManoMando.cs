@@ -1,6 +1,10 @@
+using System.Collections;
 using System.Collections.Generic;
+using Unity.XR.CoreUtils;
 using UnityEngine;
+using UnityEngine.XR.Hands;
 using UnityEngine.XR.Interaction.Toolkit;
+using UnityEngine.XR.Interaction.Toolkit.Filtering;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
@@ -13,6 +17,8 @@ namespace PickABoo.Jugador
     /// dentro (agarre personalizado del profesor). Con los demás objetos, la mano se cierra y frena cada dedo
     /// justo al tocar la superficie para no atravesarla.
     /// Va en el GameObject del mando (Left/Right Controller); la mano es hija de su Controller Visual.
+    /// También va en las manos detectadas por las gafas (Left/Right Hand, con <see cref="rastreo"/> asignado):
+    /// ahí los dedos los mueve el jugador y el objeto se coloca respecto a la muñeca real.
     /// </summary>
     [DefaultExecutionOrder(100)] // después de AnimateHandOnInput, para poder forzar el Grip al sostener
     public class ManoMando : MonoBehaviour
@@ -23,6 +29,12 @@ namespace PickABoo.Jugador
         [Tooltip("Modelo del mando que se oculta")]
         public GameObject visualMando;
         public NearFarInteractor interactor;
+        [Tooltip("Solo en las manos detectadas sin mando: el XR Hand Tracking Events de la mano")]
+        public XRHandTrackingEvents rastreo;
+        [Tooltip("Solo en las manos detectadas: el pellizco con el que se coge")]
+        public PellizcoEstable pellizco;
+        [Tooltip("Solo en las manos detectadas: se apaga al sostener algo, para que el índice no toque sus botones")]
+        public XRPokeInteractor dedo;
         [Tooltip("Parámetro del Animator que cierra la mano")]
         public string parametroGrip = "Grip";
         [Header("Dedos y palma")]
@@ -40,7 +52,7 @@ namespace PickABoo.Jugador
         Transform[][] m_Cadena;      // [dedo] huesos que se mueven + punta, para muestrear el dedo entero
         Quaternion[][] m_Abierta;    // pose abierta (la del modelo)
         readonly Quaternion[] m_Animada = new Quaternion[3];
-        Transform m_Palma;
+        Transform m_Palma, m_Muneca;
 
         // objeto sostenido
         XRGrabInteractable m_Objeto;
@@ -48,6 +60,12 @@ namespace PickABoo.Jugador
         AgarreMano m_Agarre;         // agarre personalizado del objeto (null: agarre automático)
         bool m_Sustituida;           // la mano del jugador está oculta y se ve la copia del objeto
         Renderer[] m_Visuales;
+        // objeto que llevaba cuando las gafas dejaron de ver la mano
+        XRGrabInteractable m_Perdido;
+        float m_PerdidoEn;
+        static readonly List<ManoMando> s_Manos = new List<ManoMando>();
+        /// <summary>Segundos que un objeto espera en el aire a que las gafas vuelvan a ver la mano.</summary>
+        public const float EsperaMano = 1.5f;
         bool m_Colocando, m_Fijo, m_Ajustando;
         float m_Llegada, m_EsperaAjuste;
         Vector3 m_PosInicio; Quaternion m_RotInicio;
@@ -57,6 +75,19 @@ namespace PickABoo.Jugador
         static readonly string[] k_Nombres = { "Thumb", "Index", "Middle", "Ring", "Little" };
 
         public bool Sostiene(Object o) => m_Objeto != null && (m_Objeto == o || m_Objeto.gameObject == o);
+
+        /// <summary>Tiene cogido algo que se puede soltar (el móvil fijado durante la partida no cuenta).</summary>
+        public bool Ocupada => m_Objeto != null && !m_Fijo;
+
+        /// <summary>Lo que se puede usar o soltar de la mano (null si no hay nada).</summary>
+        public XRGrabInteractable Objeto => Ocupada ? m_Objeto : null;
+
+        /// <summary>Usa el objeto sostenido, igual que el gatillo del mando.</summary>
+        public void Activar()
+        {
+            if (!Ocupada) return;
+            m_Objeto.activated.Invoke(new ActivateEventArgs { interactorObject = interactor, interactableObject = m_Objeto });
+        }
 
         void Awake()
         {
@@ -68,6 +99,7 @@ namespace PickABoo.Jugador
 
             string p = derecha ? "R_" : "L_";
             m_Palma = Buscar(mano, p + "Palm");
+            m_Muneca = Buscar(mano, p + "Wrist");
             m_Dedos = new Transform[5][]; m_Abierta = new Quaternion[5][]; m_Cadena = new Transform[5][];
             for (int d = 0; d < 5; d++)
             {
@@ -87,7 +119,73 @@ namespace PickABoo.Jugador
             {
                 interactor.selectEntered.AddListener(AlCoger);
                 interactor.selectExited.AddListener(AlSoltar);
+                if (rastreo)
+                {
+                    // pellizcar cerca de lo que sostiene la otra mano no se lo quita
+                    interactor.selectFilters.Add(new XRSelectFilterDelegate((_, o) => !LoLlevaLaOtra(o)));
+                    interactor.hoverFilters.Add(new XRHoverFilterDelegate((_, o) => !LoLlevaLaOtra(o)));
+                }
             }
+            s_Manos.Add(this);
+        }
+
+        void OnDestroy() => s_Manos.Remove(this);
+
+        bool LoLlevaLaOtra(object objeto)
+        {
+            foreach (var m in s_Manos)
+                if (m != this && m.m_Objeto && ReferenceEquals(m.m_Objeto, objeto)) return true;
+            return false;
+        }
+
+        // La mano ha reaparecido enseguida: vuelve a tener lo que llevaba
+        IEnumerator Recuperar(XRGrabInteractable objeto)
+        {
+            pellizco.Mantener(0.4f);
+            yield return null; // el interactor se registra al activarse
+            if (objeto && objeto.isActiveAndEnabled && !objeto.isSelected && !m_Objeto)
+                interactor.interactionManager.SelectEnter((IXRSelectInteractor)interactor, (IXRSelectInteractable)objeto);
+        }
+
+        // Al dejar los mandos (o volver a cogerlos) se activa la otra versión de la misma mano:
+        // si el móvil estaba fijado, pasa a ella. Si la mano deja de verse, el móvil se oculta con ella.
+        void OnEnable()
+        {
+            if (m_Perdido && Time.time - m_PerdidoEn < EsperaMano) StartCoroutine(Recuperar(m_Perdido));
+            m_Perdido = null;
+            if (m_Fijo) { if (m_Objeto) m_Objeto.gameObject.SetActive(true); return; }
+            var origen = GetComponentInParent<XROrigin>();
+            if (origen == null) return;
+            foreach (var otra in origen.GetComponentsInChildren<ManoMando>(true))
+                if (otra != this && otra.derecha == derecha && otra.m_Fijo && otra.m_Objeto) { Heredar(otra); break; }
+        }
+
+        void OnDisable()
+        {
+            if (m_Fijo && m_Objeto && gameObject.scene.isLoaded) m_Objeto.gameObject.SetActive(false);
+        }
+
+        void Heredar(ManoMando otra)
+        {
+            m_Objeto = otra.m_Objeto;
+            m_Agarre = otra.m_Agarre;
+            m_Contacto = m_Agarre ? ContactoDe(m_Agarre) : otra.m_Contacto;
+            m_Fijo = m_Colocando = true;
+            m_Ajustando = false;
+            m_Llegada = 1f;
+            otra.Sustituir(false);
+            otra.m_Objeto = null; otra.m_Agarre = null; otra.m_Contacto = otra.m_ContactoAuto = null;
+            otra.m_Fijo = otra.m_Colocando = otra.m_Ajustando = false;
+            otra.m_Colisiones.Clear();
+            m_Objeto.gameObject.SetActive(true);
+        }
+
+        // Punto de la copia posada que tiene que coincidir con la mano: con mando, la raíz del modelo;
+        // con la mano detectada, la muñeca (es lo que siguen las gafas)
+        Transform ContactoDe(AgarreMano agarre)
+        {
+            var copia = agarre.Mano(derecha).transform;
+            return rastreo ? Buscar(copia, m_Muneca.name) : copia;
         }
 
         static Transform Buscar(Transform t, string nombre)
@@ -105,10 +203,11 @@ namespace PickABoo.Jugador
             var g = a.interactableObject as XRGrabInteractable;
             if (g == null) return;
             m_Objeto = g;
+            if (dedo) dedo.enabled = false;
             ActualizarColisiones();
             m_Agarre = g.GetComponent<AgarreMano>();
             if (m_Agarre && !m_Agarre.Mano(derecha)) m_Agarre = null;
-            m_Contacto = m_Agarre ? m_Agarre.Mano(derecha).transform : null;
+            m_Contacto = m_Agarre ? ContactoDe(m_Agarre) : null;
             if (m_Agarre && !m_Agarre.sigueALaMano)
             {
                 // se mueve solo (la cámara va a la cara): la mano posada viaja con él
@@ -130,7 +229,7 @@ namespace PickABoo.Jugador
         {
             if (m_Sustituida == sustituir) return;
             m_Sustituida = sustituir;
-            foreach (var v in m_Visuales) if (v) v.enabled = !sustituir;
+            foreach (var v in m_Visuales) if (v) v.enabled = !sustituir && (!rastreo || rastreo.handIsTracked);
             if (m_Agarre == null) return;
             if (sustituir) m_Agarre.Mostrar(derecha); else m_Agarre.Ocultar();
         }
@@ -145,6 +244,8 @@ namespace PickABoo.Jugador
         {
             if (m_Fijo || m_Objeto == null || (Object)a.interactableObject != m_Objeto) return;
             if (m_Colocando) m_Objeto.trackPosition = m_Objeto.trackRotation = true;
+            if (dedo) dedo.enabled = true;
+            if (rastreo && !interactor.gameObject.activeInHierarchy) { m_Perdido = m_Objeto; m_PerdidoEn = Time.time; }
             if (m_ContactoAuto) Destroy(m_ContactoAuto.gameObject);
             Sustituir(false);
             m_Agarre = null;
@@ -270,8 +371,9 @@ namespace PickABoo.Jugador
             {
                 // la copia posada cae justo sobre la mano real. Los ejes se toman ya transformados porque
                 // el visual del mando derecho está en espejo (escala X -1)
-                pos = mano.position;
-                rot = Quaternion.LookRotation(mano.TransformVector(Vector3.forward), mano.TransformVector(Vector3.up));
+                var real = rastreo ? m_Muneca : mano;
+                pos = real.position;
+                rot = Quaternion.LookRotation(real.TransformVector(Vector3.forward), real.TransformVector(Vector3.up));
             }
             else pos = MarcoPalma(out rot);
             // pose del objeto para que su contacto coincida con la mano
@@ -369,6 +471,8 @@ namespace PickABoo.Jugador
                 if (m_Sustituida) Sustituir(false); // el objeto ha desaparecido (cambio de escena): vuelve la mano
                 return;
             }
+            // el seguimiento vuelve a encender la malla de la mano cuando la recupera
+            if (rastreo && m_Sustituida) foreach (var v in m_Visuales) if (v) v.enabled = false;
             if (m_Agarre || m_Colisiones.Count == 0) return;
             for (int d = 0; d < 5; d++) FrenarDedo(d);
         }
