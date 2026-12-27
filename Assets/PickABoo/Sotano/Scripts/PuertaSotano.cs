@@ -16,21 +16,49 @@ namespace PickABoo.Sotano
 {
     /// <summary>
     /// Puerta de la casa que lleva al sótano del jefe final.
-    /// Está tapiada con dos tablas hasta que se llama a <see cref="Desbloquear"/>. Al usarla, la vista funde a negro,
-    /// se carga la escena del sótano encima de la casa y el jugador aparece abajo.
-    /// Mientras no exista la cinemática, <see cref="accesoDePrueba"/> deja pasar aunque esté tapiada.
+    /// Está cerrada hasta que sus tres huecos tienen el orbe de cada jefe (<see cref="ColocarOrbe"/>): con el tercero
+    /// se llama a <see cref="Desbloquear"/>. Al usarla, la vista funde a negro, se carga la escena del sótano
+    /// encima de la casa y el jugador aparece abajo.
+    /// Mientras no exista la cinemática, <see cref="accesoDePrueba"/> deja pasar aunque falten orbes.
     /// Tiene que ser un objeto raíz de MainDemo: la casa se oculta mientras se está abajo.
     /// </summary>
     [RequireComponent(typeof(XRSimpleInteractable))]
     public class PuertaSotano : MonoBehaviour
     {
+        /// <summary>Jefes que sueltan un orbe, en el orden de los huecos (de izquierda a derecha).</summary>
+        public enum Jefe { Boobert, Booboo, Boozy }
+
+        [System.Serializable]
+        public class HuecoOrbe
+        {
+            public Jefe jefe;
+            [Tooltip("Centro del orbe ya encajado")]
+            public Transform ancla;
+            [Tooltip("Fondo esmaltado del hueco: se enciende al colocar el orbe")]
+            public Renderer fondo;
+            [Tooltip("Resplandor sobre la madera; solo se dibuja con el orbe puesto")]
+            public Renderer halo;
+            public Material materialOrbe;
+            [ColorUsage(false, true)] public Color brilloVacio, brilloLleno, brilloHalo;
+
+            [System.NonSerialized] public Transform orbe;
+            [System.NonSerialized] public float encendido;
+        }
+
         [Header("Acceso")]
-        [Tooltip("Tapiada con las tablas. Se quita con Desbloquear() al llegar al jefe final")]
+        [Tooltip("Cerrada hasta que estén los tres orbes. Se quita con Desbloquear()")]
         public bool bloqueada = true;
-        [Tooltip("SOLO PRUEBAS: deja bajar aunque esté tapiada y volver desde el cartel de la escalera")]
+        [Tooltip("SOLO PRUEBAS: deja bajar aunque falten orbes y volver desde el cartel de la escalera")]
         public bool accesoDePrueba = true;
         [Tooltip("SOLO EDITOR: al dar a Play en MainDemo se aparece directamente en el sótano")]
         public bool empezarEnSotano;
+
+        [Header("Orbes de los jefes")]
+        public HuecoOrbe[] huecos;
+        [Tooltip("Orbe sin color: cada hueco le pone su material")]
+        public GameObject prefabOrbe;
+        [Tooltip("Lo que tarda en encajar y encenderse")]
+        public float duracionEncaje = 0.6f;
 
         [Header("Viaje")]
         public string escenaSotano = "Sotano";
@@ -41,7 +69,6 @@ namespace PickABoo.Sotano
         public float duracionFundido = 0.8f;
 
         [Header("Aspecto")]
-        public GameObject[] tablas;
         public Renderer[] puertas;
         [Tooltip("Material de brillo encantado (shader PickABoo/Encantado)")]
         public Material materialAura;
@@ -50,7 +77,7 @@ namespace PickABoo.Sotano
         public CanvasGroup cartel;
         public TMP_Text textoCartel;
         public string textoAbierta = "Bajar al sótano";
-        public string textoCerrada = "Tapiada. Por algo será...";
+        public string textoCerrada = "Faltan orbes.\nBoogie no abre a cualquiera...";
 
         public static PuertaSotano Instancia { get; private set; }
 
@@ -62,6 +89,10 @@ namespace PickABoo.Sotano
         float m_Brillo;
         bool m_Viajando;
         float m_AlturaRescateCasa;
+
+        static readonly int k_Emision = Shader.PropertyToID("_EmissionColor");
+        static readonly int k_Color = Shader.PropertyToID("_Color");
+        MaterialPropertyBlock m_Bloque;
 
         bool PuedePasar => !bloqueada || accesoDePrueba;
 
@@ -89,7 +120,7 @@ namespace PickABoo.Sotano
                     m_Auras.Add(m);
                 }
             if (cartel) cartel.alpha = 0;
-            ActualizarTablas();
+            foreach (var h in huecos) PintarHueco(h);
         }
 
         void Start()
@@ -108,6 +139,7 @@ namespace PickABoo.Sotano
 
         void Update()
         {
+            AnimarOrbes();
             bool apuntada = m_Interactuable.isHovered && !m_Viajando;
             // el gatillo también sirve (además del agarre) mientras se apunta a la puerta
             if (apuntada)
@@ -125,17 +157,73 @@ namespace PickABoo.Sotano
             }
         }
 
-        void ActualizarTablas()
+        /// <summary>Cuántos orbes hay puestos.</summary>
+        public int OrbesColocados => huecos.Count(h => h.orbe);
+
+        public bool TieneOrbe(Jefe jefe) => huecos.Any(h => h.jefe == jefe && h.orbe);
+
+        /// <summary>
+        /// Encaja el orbe de un jefe en su hueco y lo enciende. Con el último, abre la puerta.
+        /// Devuelve false si ese orbe ya estaba puesto.
+        /// </summary>
+        public bool ColocarOrbe(Jefe jefe)
         {
-            foreach (var t in tablas) if (t) t.SetActive(bloqueada);
+            var h = huecos.FirstOrDefault(x => x.jefe == jefe);
+            if (h == null || h.orbe) return false;
+            h.orbe = Instantiate(prefabOrbe, h.ancla).transform;
+            h.orbe.name = "Orbe_" + jefe;
+            h.orbe.GetComponent<Renderer>().sharedMaterial = h.materialOrbe;
+            h.encendido = 0;
+            PintarHueco(h);
+            if (OrbesColocados == huecos.Length) Desbloquear();
+            return true;
         }
 
-        /// <summary>Quita las tablas y deja usar la puerta. Para cuando se llegue al jefe final.</summary>
-        public void Desbloquear()
+        /// <summary>SOLO PRUEBAS: vacía los huecos y vuelve a cerrar la puerta.</summary>
+        public void QuitarOrbes()
         {
-            bloqueada = false;
-            ActualizarTablas();
+            foreach (var h in huecos)
+            {
+                if (h.orbe) Destroy(h.orbe.gameObject);
+                h.orbe = null;
+                h.encendido = 0;
+                PintarHueco(h);
+            }
+            bloqueada = true;
         }
+
+        void AnimarOrbes()
+        {
+            foreach (var h in huecos)
+            {
+                if (!h.orbe || h.encendido >= 1) continue;
+                h.encendido = Mathf.MoveTowards(h.encendido, 1, Time.deltaTime / Mathf.Max(0.01f, duracionEncaje));
+                PintarHueco(h);
+            }
+        }
+
+        void PintarHueco(HuecoOrbe h)
+        {
+            float k = Mathf.SmoothStep(0, 1, h.encendido);
+            // el orbe entra desde fuera (la cara de la puerta mira hacia -X) mientras crece
+            if (h.orbe)
+            {
+                h.orbe.localPosition = Vector3.left * (0.12f * (1 - k));
+                h.orbe.localScale = Vector3.one * Mathf.Lerp(0.3f, 1, k);
+            }
+            m_Bloque ??= new MaterialPropertyBlock();
+            m_Bloque.Clear();
+            m_Bloque.SetColor(k_Emision, Color.Lerp(h.brilloVacio, h.brilloLleno, k));
+            h.fondo.SetPropertyBlock(m_Bloque);
+
+            h.halo.enabled = k > 0;
+            m_Bloque.Clear();
+            m_Bloque.SetColor(k_Color, h.brilloHalo * k);
+            h.halo.SetPropertyBlock(m_Bloque);
+        }
+
+        /// <summary>Deja usar la puerta. Lo llama el tercer orbe; la futura cinemática también puede.</summary>
+        public void Desbloquear() => bloqueada = false;
 
         void Usar()
         {
