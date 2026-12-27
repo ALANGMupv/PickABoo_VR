@@ -26,6 +26,8 @@ namespace PickABoo.MenuPausa
         void Start()
         {
             m_Mandos = GetComponentsInChildren<ControllerInputActionManager>(true);
+            // El giro continuo de XRIT da media vuelta de golpe (180°) si el joystick se va hacia abajo al girar
+            foreach (var g in GetComponentsInChildren<ContinuousTurnProvider>(true)) g.enableTurnAround = false;
             var origen = GetComponent<XROrigin>();
             m_Vineta = GetComponentInChildren<TunnelingVignetteController>(true);
             if (m_Vineta == null && prefabVineta != null && origen.Camera != null)
