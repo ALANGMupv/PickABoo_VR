@@ -1124,6 +1124,37 @@ MonoBehaviour:
   m_ChildScaleWidth: 0
   m_ChildScaleHeight: 0
   m_ReverseArrangement: 0
+--- !u!1 &39707721
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 39707722}
+  m_Layer: 0
+  m_Name: Asiento 5 (Room Start)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &39707722
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 39707721}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: 0.9290553, z: -0, w: 0.36994106}
+  m_LocalPosition: {x: -13.88309, y: 0.34, z: -5.165301}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1606146464}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &42288875
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -1478,6 +1509,37 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 51254440}
   m_CullTransparentMesh: 1
+--- !u!1 &52472026
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 52472027}
+  m_Layer: 0
+  m_Name: Asiento 1 (Hall Room)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &52472027
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 52472026}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: 0.85083264, z: -0, w: 0.5254368}
+  m_LocalPosition: {x: -22.534187, y: 0.34, z: 0.82669824}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1606146464}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &54391304
 GameObject:
   m_ObjectHideFlags: 0
@@ -35624,6 +35686,83 @@ Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 9762819448149874e8dd53633c5924ce, type: 3}
   m_PrefabInstance: {fileID: 865977959}
   m_PrefabAsset: {fileID: 0}
+--- !u!1001 &869932150
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 1606146464}
+    m_Modifications:
+    - target: {fileID: 7054820191085120684, guid: f97a9bac5d70db54fb63a30c01514cc2, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7054820191085120684, guid: f97a9bac5d70db54fb63a30c01514cc2, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7054820191085120684, guid: f97a9bac5d70db54fb63a30c01514cc2, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7054820191085120684, guid: f97a9bac5d70db54fb63a30c01514cc2, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 7054820191085120684, guid: f97a9bac5d70db54fb63a30c01514cc2, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7054820191085120684, guid: f97a9bac5d70db54fb63a30c01514cc2, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7054820191085120684, guid: f97a9bac5d70db54fb63a30c01514cc2, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7054820191085120684, guid: f97a9bac5d70db54fb63a30c01514cc2, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7054820191085120684, guid: f97a9bac5d70db54fb63a30c01514cc2, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7054820191085120684, guid: f97a9bac5d70db54fb63a30c01514cc2, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 9037769509152323956, guid: f97a9bac5d70db54fb63a30c01514cc2, type: 3}
+      propertyPath: m_Name
+      value: Mylo
+      objectReference: {fileID: 0}
+    - target: {fileID: 9037769509152323956, guid: f97a9bac5d70db54fb63a30c01514cc2, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: f97a9bac5d70db54fb63a30c01514cc2, type: 3}
+--- !u!114 &869932151 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 7660375403762872371, guid: f97a9bac5d70db54fb63a30c01514cc2, type: 3}
+  m_PrefabInstance: {fileID: 869932150}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5a31845220fd28a488c1156db3af8197, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PickABoo.Mylo.MyloPersonaje
+--- !u!4 &869932152 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 7054820191085120684, guid: f97a9bac5d70db54fb63a30c01514cc2, type: 3}
+  m_PrefabInstance: {fileID: 869932150}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &869966765
 GameObject:
   m_ObjectHideFlags: 0
@@ -51289,6 +51428,37 @@ Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: c6f9b9296a24e2542a0d426020ab2b42, type: 3}
   m_PrefabInstance: {fileID: 1298331997}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1298687148
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1298687149}
+  m_Layer: 0
+  m_Name: Asiento 6 (Hall Room Exit)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1298687149
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1298687148}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: 0.9220919, z: -0, w: 0.38697103}
+  m_LocalPosition: {x: 7.1797194, y: 0.34, z: 4.500966}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1606146464}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1298845188
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -65171,6 +65341,76 @@ Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: d655f64a6ca96b54f95b6d98ed3fb9c4, type: 3}
   m_PrefabInstance: {fileID: 1605014701}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1606146462
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1606146464}
+  - component: {fileID: 1606146463}
+  m_Layer: 0
+  m_Name: MyloSustos
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1606146463
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1606146462}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f1a66d6c1e74e3244beb369cd9d2ac9c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PickABoo.Mylo.MyloSustos
+  mylo: {fileID: 869932151}
+  asientos:
+  - {fileID: 52472027}
+  - {fileID: 1848796922}
+  - {fileID: 1618031456}
+  - {fileID: 1636262361}
+  - {fileID: 39707722}
+  - {fileID: 1298687149}
+  navegacion: {fileID: 23800000, guid: d296fedf255b3514d96924f95cc01992, type: 2}
+  agente: Mylo
+  carrerasPorPartida: {x: 1, y: 2}
+  probabilidadSentarse: 0.6
+  primeraVez: {x: 120, y: 240}
+  entreSustos: {x: 240, y: 720}
+  hastaSentarse: {x: 12, y: 40}
+  velocidad: 5.5
+  distanciaHuida: 3.2
+  distanciaSusto: 2
+  maximoSentado: 150
+--- !u!4 &1606146464
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1606146462}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: -0.47, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 869932152}
+  - {fileID: 52472027}
+  - {fileID: 1848796922}
+  - {fileID: 1618031456}
+  - {fileID: 1636262361}
+  - {fileID: 39707722}
+  - {fileID: 1298687149}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1611945130
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -65499,6 +65739,37 @@ Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 0438b86705c6ee04bbd724ea28543d5f, type: 3}
   m_PrefabInstance: {fileID: 1617115195}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1618031455
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1618031456}
+  m_Layer: 0
+  m_Name: Asiento 3 (Hall Room Start)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1618031456
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1618031455}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: 0.28191787, z: -0, w: 0.95943856}
+  m_LocalPosition: {x: -17.507868, y: 0.34, z: -3.6237812}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1606146464}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1621895339
 GameObject:
   m_ObjectHideFlags: 0
@@ -66258,6 +66529,37 @@ Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 9762819448149874e8dd53633c5924ce, type: 3}
   m_PrefabInstance: {fileID: 1635859068}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1636262360
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1636262361}
+  m_Layer: 0
+  m_Name: Asiento 4 (Room Start)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1636262361
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1636262360}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: 0.3366021, z: -0, w: 0.941647}
+  m_LocalPosition: {x: -13.6958, y: 0.34, z: -8.392033}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1606146464}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1646496271
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -73828,6 +74130,37 @@ Transform:
   - {fileID: 772663709}
   - {fileID: 394548860}
   m_Father: {fileID: 739109141}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1848796921
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1848796922}
+  m_Layer: 0
+  m_Name: Asiento 2 (Hall Room)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1848796922
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1848796921}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: 0.93746334, z: -0, w: -0.34808406}
+  m_LocalPosition: {x: -19.365704, y: 0.34, z: 0.73126984}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1606146464}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1849232252
 PrefabInstance:
@@ -108058,3 +108391,4 @@ SceneRoots:
   - {fileID: 7853629818120450110}
   - {fileID: 1046622709}
   - {fileID: 337205357}
+  - {fileID: 1606146464}
