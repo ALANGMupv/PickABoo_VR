@@ -76,7 +76,7 @@ namespace PickABoo.Jugador
 
         public bool Sostiene(Object o) => m_Objeto != null && (m_Objeto == o || m_Objeto.gameObject == o);
 
-        /// <summary>Tiene cogido algo que se puede soltar (el móvil fijado durante la partida no cuenta).</summary>
+        /// <summary>Tiene cogido algo que se puede soltar (el Bootector fijado durante la partida no cuenta).</summary>
         public bool Ocupada => m_Objeto != null && !m_Fijo;
 
         /// <summary>Lo que se puede usar o soltar de la mano (null si no hay nada).</summary>
@@ -119,6 +119,9 @@ namespace PickABoo.Jugador
             {
                 interactor.selectEntered.AddListener(AlCoger);
                 interactor.selectExited.AddListener(AlSoltar);
+                // con el Bootector fijado, esta mano no coge nada más (las notas, con la otra); puertas y menús sí
+                interactor.selectFilters.Add(new XRSelectFilterDelegate((_, o) => !(m_Fijo && o is XRGrabInteractable)));
+                interactor.hoverFilters.Add(new XRHoverFilterDelegate((_, o) => !(m_Fijo && o is XRGrabInteractable)));
                 if (rastreo)
                 {
                     // pellizcar cerca de lo que sostiene la otra mano no se lo quita
@@ -148,7 +151,7 @@ namespace PickABoo.Jugador
         }
 
         // Al dejar los mandos (o volver a cogerlos) se activa la otra versión de la misma mano:
-        // si el móvil estaba fijado, pasa a ella. Si la mano deja de verse, el móvil se oculta con ella.
+        // si el Bootector estaba fijado, pasa a ella. Si la mano deja de verse, el Bootector se oculta con ella.
         void OnEnable()
         {
             if (m_Perdido && Time.time - m_PerdidoEn < EsperaMano) StartCoroutine(Recuperar(m_Perdido));

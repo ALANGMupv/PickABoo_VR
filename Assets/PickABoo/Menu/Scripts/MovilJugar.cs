@@ -7,16 +7,16 @@ using UnityEngine.XR.Interaction.Toolkit.Interactables;
 namespace PickABoo.Menu
 {
     /// <summary>
-    /// El escáner (Nokia) es el botón de jugar. Al cogerlo la pantalla pide "JUGAR";
-    /// con el gatillo se pulsa la tecla (el móvil se hunde un poco y la pantalla destella),
-    /// el móvil vuelve solo a su sitio y empieza la partida sin él.
+    /// El Bootector es el botón de jugar. Al cogerlo la pantalla pide "JUGAR";
+    /// con el gatillo se pulsa la tecla (se hunde un poco y la pantalla destella), empieza la partida
+    /// y el Bootector se queda en esa mano hasta el final.
     /// </summary>
     [RequireComponent(typeof(ObjetoEncantado))]
     public class MovilJugar : MonoBehaviour
     {
         public GestorMenu gestor;
-        public Transform modelo;                 // malla del móvil (se anima al pulsar)
-        public Transform pantalla;               // Canvas de la pantalla (su eje Z apunta hacia dentro del móvil)
+        public Transform modelo;                 // mallas del Bootector (se anima al pulsar)
+        public Transform pantalla;               // Canvas de la pantalla (su eje Z apunta hacia dentro del Bootector)
         public GameObject pantallaReposo;        // fantasma + "Pick a Boo"
         public GameObject pantallaJugar;         // "JUGAR" + "pulsa el gatillo"
         public GameObject pantallaEntrando;      // "¡A cazar!"
@@ -57,10 +57,11 @@ namespace PickABoo.Menu
         IEnumerator Pulsar(UnityEngine.XR.Interaction.Toolkit.Interactors.IXRInteractor mano)
         {
             m_Pulsado = true;
+            gestor.FijarMovil(this); // ya mismo: no se cae aunque se abra la mano
             ObjetoEncantado.Vibrar(mano, 0.9f, 0.1f);
             if (sonidoTecla != null) sonidoTecla.Play();
             else AudioDemo.Efecto("sonidoTeclaNokia", transform.position, 0.66f, seguir: transform);
-            // pulsación de la tecla: el móvil se hunde y rebota
+            // pulsación de la tecla: el Bootector se hunde y rebota
             Vector3 p0 = modelo.localPosition;
             Vector3 hundido = p0 + modelo.parent.InverseTransformDirection(pantalla.forward) * 0.006f;
             for (float t = 0; t < 0.08f; t += Time.deltaTime) { modelo.localPosition = Vector3.Lerp(p0, hundido, t / 0.08f); yield return null; }
@@ -74,8 +75,16 @@ namespace PickABoo.Menu
             modelo.localPosition = p0;
             if (destello) destello.color = new Color(1, 1, 1, 0);
             Mostrar(pantallaEntrando);
-            m_Agarre.enabled = false; // se suelta de la mano (ObjetoEncantado lo devuelve a su sitio) y ya no se puede coger
-            gestor.Jugar();
+            gestor.Jugar(this);
+        }
+
+        /// <summary>Ya en la casa: la pantalla vuelve al fantasma y se quitan los adornos del menú.</summary>
+        public void EmpezarPartida()
+        {
+            Mostrar(pantallaReposo);
+            var encantado = GetComponent<ObjetoEncantado>();
+            encantado.MostrarAura(false);
+            if (encantado.chispas) encantado.chispas.gameObject.SetActive(false);
         }
     }
 }
